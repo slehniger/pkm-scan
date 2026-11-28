@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PKM Scan</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PKM Scan">
+<meta name="robots" content="noindex">
+<style>
+:root{
+  --bg:#EEF1F7; --fl:#FFFFFF; --tx:#1C2033; --mt:#5E6580; --ln:#D5DAE6;
+  --cam:#141A33; --ak:#3256D6; --akt:#FFFFFF;
+  --gr:#1F9D60; --rt:#D9483B; --gb:#D99A1E; --nt:#7A8199;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#10142A; --fl:#1B2140; --tx:#E9ECF7; --mt:#A3AACA; --ln:#2D3560;
+    --cam:#070A18; --ak:#6C8CFF; --akt:#0C1230; color-scheme: dark; }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--tx);
+  font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+body{padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+.kam{position:relative;background:var(--cam);aspect-ratio:3/4;max-height:52vh;width:100%;overflow:hidden;touch-action:manipulation}
+.kam video,.kam img{width:100%;height:100%;object-fit:cover;display:block}
+.rahmen{position:absolute;left:50%;top:50%;width:62%;aspect-ratio:63/88;transform:translate(-50%,-50%);
+  border:3px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.28);pointer-events:none}
+.kam .hinweis{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#fff;font-size:14px;
+  text-shadow:0 1px 3px rgba(0,0,0,.7);pointer-events:none}
+.kam .knopfkam{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:#fff}
+.kam .knopfkam button{font-size:20px;padding:18px 28px;border-radius:40px;border:0;background:#fff;color:#141A33;font-weight:700}
+.licht{position:absolute;top:10px;right:10px;border:0;border-radius:20px;padding:8px 12px;background:rgba(0,0,0,.45);color:#fff;font-size:14px}
+.laden{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(10,14,35,.55);color:#fff;font-size:18px;font-weight:600}
+.laden.an{display:flex}
+.urteil{display:flex;align-items:center;gap:12px;padding:14px 16px;color:#fff;background:var(--nt);min-height:76px}
+.urteil b{font-size:30px;line-height:1.05;letter-spacing:-.01em}
+.urteil span{font-size:15px;opacity:.95}
+.urteil.gr{background:var(--gr)} .urteil.rt{background:var(--rt)} .urteil.gb{background:var(--gb)}
+.karte{display:flex;gap:12px;padding:12px 16px;background:var(--fl);border-bottom:1px solid var(--ln)}
+.karte img{width:90px;height:126px;object-fit:cover;border-radius:6px;background:var(--ln);flex:none;cursor:zoom-in}
+.karte .tipp{font-size:13px;color:var(--mt);margin-top:4px}
+.vergleich{position:fixed;inset:0;z-index:40;background:rgba(5,8,20,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px}
+.vergleich.an{display:flex}
+.vergleich .paar{display:flex;gap:10px;width:100%;max-width:640px}
+.vergleich figure{flex:1;margin:0;text-align:center;color:#fff;font-size:14px;min-width:0}
+.vergleich img{width:100%;max-height:70vh;object-fit:contain;border-radius:10px;background:#222}
+.vergleich .zu{color:#fff;font-size:15px;opacity:.8}
+.karte .nm{font-weight:700;font-size:18px}
+.karte .kl{color:var(--mt);font-size:14px}
+.andere{margin-top:4px;font-size:14px}
+.felder{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 16px}
+.feld{display:flex;flex-direction:column;gap:4px;position:relative;min-width:0}
+.feld label{font-size:13px;color:var(--mt)}
+.feld select,.feld input{width:100%;font:inherit;font-size:17px;padding:11px 10px;border-radius:10px;border:1px solid var(--ln);
+  background:var(--fl);color:var(--tx);appearance:none;-webkit-appearance:none;min-height:46px}
+.feld select{background-image:linear-gradient(45deg,transparent 50%,var(--mt) 50%),linear-gradient(135deg,var(--mt) 50%,transparent 50%);
+  background-position:calc(100% - 16px) 50%,calc(100% - 11px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:28px}
+.feld input:focus,.feld select:focus{outline:2px solid var(--ak);outline-offset:1px}
+.liste{position:absolute;z-index:20;top:100%;left:0;right:0;max-height:46vh;overflow:auto;background:var(--fl);
+  border:1px solid var(--ln);border-radius:10px;margin-top:4px;box-shadow:0 10px 28px rgba(0,0,0,.25);display:none}
+.liste.an{display:block}
+.liste div{padding:11px 12px;border-bottom:1px solid var(--ln);font-size:16px}
+.liste div small{color:var(--mt)}
+.liste div.akt{background:var(--bg)}
+.breit{grid-column:1/-1}
+.knoepfe{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px 16px 16px}
+.knoepfe button{font:inherit;font-size:18px;font-weight:700;padding:16px 8px;border-radius:14px;border:2px solid var(--ak);
+  background:var(--fl);color:var(--ak);min-height:58px}
+.knoepfe button.voll{background:var(--ak);color:var(--akt)}
+.knoepfe button:disabled{opacity:.4}
+.meldung{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));background:var(--tx);color:var(--bg);
+  padding:13px 14px;border-radius:12px;font-size:15px;transform:translateY(200%);visibility:hidden;transition:transform .2s;z-index:30}
+.meldung.an{transform:none;visibility:visible}
+.meldung.fehler{background:var(--rt);color:#fff}
+@media (prefers-reduced-motion: reduce){.meldung{transition:none}}
+</style>
+</head>
+<body>
+<div class="kam" id="kam">
+  <video id="vid" playsinline muted autoplay></video>
+  <img id="standbild" alt="" hidden>
+  <div class="rahmen" id="rahmen"></div>
+  <div class="hinweis" id="kamHinweis">Karte in den Rahmen halten und tippen</div>
+  <button class="licht" id="licht" hidden>Licht</button>
+  <div class="knopfkam" id="ersatz" hidden>
+    <button id="fotoKnopf">Foto aufnehmen</button>
+    <span id="ersatzText" style="font-size:14px;opacity:.85;padding:0 20px;text-align:center"></span>
+  </div>
+  <div class="laden" id="laden">Erkenne …</div>
+  <input type="file" id="datei" accept="image/*" capture="environment" hidden>
+</div>
+
+<div class="urteil" id="urteil"><b>Bereit</b><span>Karte fotografieren oder unten auswählen</span></div>
+
+<div class="karte" id="karteBox" hidden>
+  <img id="katBild" alt="">
+  <div style="min-width:0">
+    <div class="nm" id="katName"></div>
+    <div class="kl" id="katSet"></div>
+    <div class="andere" id="andere"></div>
+    <div class="tipp" id="tipp">Bild antippen zum Vergleichen</div>
+  </div>
+</div>
+
+<div class="vergleich" id="vergleich">
+  <div class="paar">
+    <figure><img id="vglFoto" alt="Dein Foto"><figcaption>Dein Foto</figcaption></figure>
+    <figure><img id="vglKat" alt="Katalogbild"><figcaption id="vglKatText">Katalog</figcaption></figure>
+  </div>
+  <div class="zu">Tippen zum Schließen</div>
+</div>
+
+<div class="felder">
+  <div class="feld"><label for="sprache">Sprache</label>
+    <select id="sprache"><option>DE</option><option>EN</option><option>ES</option><option>FR</option><option>IT</option></select></div>
+  <div class="feld"><label for="setFeld">Set</label>
+    <input id="setFeld" autocomplete="off" placeholder="Kürzel oder Name"><div class="liste" id="setListe"></div></div>
+  <div class="feld"><label for="nrFeld">Nummer</label>
+    <input id="nrFeld" autocomplete="off" inputmode="search" placeholder="Nr. oder Name"><div class="liste" id="nrListe"></div></div>
+  <div class="feld"><label for="variante">Variante</label><select id="variante"></select></div>
+  <div class="feld"><label for="lagerort">Lagerort</label><select id="lagerort"><option value="">ohne</option></select></div>
+  <div class="feld"><label for="seite">Seite</label><input id="seite" inputmode="numeric" autocomplete="off"></div>
+</div>
+
+<div class="knoepfe">
+  <button id="vormerken" disabled>Vormerken</button>
+  <button id="sammlung" class="voll" disabled>In Sammlung</button>
+</div>
+
+<div class="meldung" id="meldung"></div>
+
+<script>
+(function(){
+'use strict';
+var API = 'https://secunity.app.n8n.cloud/webhook/pkm-scan-api';
+var SCHLUESSEL = '__SCHLUESSEL__';
+
+// Speicher: localStorage, falls erlaubt (in der n8n-Sandbox oft nicht), sonst nur im Speicher
+var mem = {};
+var sp = {
+  get: function(k){ try { var v = window.localStorage.getItem('pkm.' + k); return v === null ? (mem[k] || '') : v; } catch (e) { return mem[k] || ''; } },
+  set: function(k, v){ mem[k] = v; try { window.localStorage.setItem('pkm.' + k, v); } catch (e) {} }
+};
+if (SCHLUESSEL.indexOf('__') === 0) {
+  var m = /[#&]k=([A-Za-z0-9_-]+)/.exec(location.hash || '');
+  SCHLUESSEL = m ? m[1] : sp.get('schluessel');
+  if (m) sp.set('schluessel', m[1]);   // Schlüssel bleibt im Link, damit das Home-Bildschirm-Symbol ihn mitnimmt
+}
+
+var $ = function(id){ return document.getElementById(id); };
+var letztesFoto = '';
+var zustand = { sets: [], setVon: {}, lagerorte: [], cache: {}, set: '', nummer: '', variante: '', laeuft: false };
+
+function meldung(t, fehler){
+  var el = $('meldung'); el.textContent = t; el.className = 'meldung an' + (fehler ? ' fehler' : '');
+  clearTimeout(meldung.t); meldung.t = setTimeout(function(){ el.className = 'meldung'; }, fehler ? 5000 : 2600);
+}
+
+function api(aktion, daten){
+  var body = Object.assign({ k: SCHLUESSEL, aktion: aktion }, daten || {});
+  // Formular-Format statt JSON: einfache Anfrage ohne CORS-Vorabprüfung
+  return fetch(API, { method: 'POST', body: new URLSearchParams({ d: JSON.stringify(body) }) })
+    .then(function(r){ return r.text().then(function(t){
+      var d; try { d = JSON.parse(t); } catch (e) { throw new Error('Antwort nicht lesbar (HTTP ' + r.status + ')'); }
+      if (Array.isArray(d)) d = d[0] || {};
+      if (!r.ok && !d.fehler) d.fehler = 'HTTP ' + r.status + (d.message ? ': ' + d.message : '');
+      if (!d.ok) throw new Error(d.fehler || 'Unbekannter Fehler');
+      return d;
+    }); }, function(e){ throw new Error('Keine Verbindung zu n8n (' + (e && e.message ? e.message : 'Netzwerk') + ')'); });
+}
+
+// ---------- Auswahllisten mit Suche ----------
+function auswahl(feld, liste, eintraege, waehle){
+  var offen = false;
+  function zeigen(){
+    var q = feld.value.trim().toLowerCase();
+    var alle = eintraege();
+    var tr = q ? alle.filter(function(e){ return e.suche.indexOf(q) >= 0; }) : alle;
+    tr.sort(function(a, b){ return (b.vorne && b.vorne(q) ? 1 : 0) - (a.vorne && a.vorne(q) ? 1 : 0); });
+    liste.innerHTML = '';
+    tr.slice(0, 80).forEach(function(e){
+      var d = document.createElement('div');
+      d.textContent = e.text;
+      if (e.zusatz) { var s = document.createElement('small'); s.textContent = '  ' + e.zusatz; d.appendChild(s); }
+      d.addEventListener('mousedown', function(ev){ ev.preventDefault(); });
+      d.addEventListener('click', function(){ schliessen(); waehle(e.wert); });
+      liste.appendChild(d);
+    });
+    if (!tr.length) { var l = document.createElement('div'); l.textContent = 'Nichts gefunden'; liste.appendChild(l); }
+    liste.className = 'liste an'; offen = true;
+  }
+  function schliessen(){ liste.className = 'liste'; offen = false; }
+  feld.addEventListener('focus', function(){ feld.select(); zeigen(); });
+  feld.addEventListener('input', zeigen);
+  feld.addEventListener('blur', function(){ setTimeout(function(){ schliessen(); anzeigen(); }, 150); });
+  feld.addEventListener('keydown', function(ev){
+    if (ev.key === 'Enter') { var erstes = liste.querySelector('div'); if (erstes && offen) erstes.click(); feld.blur(); }
+  });
+}
+
+function setText(kz){
+  var s = zustand.setVon[kz]; if (!s) return kz || '';
+  return kz + ' · ' + (s.name || '') + (s.jahr ? ' (' + s.jahr + ')' : '');
+}
+function nrNorm(n){
+  var m = /^([A-Z]*)0*(\d+)([A-Z]*)$/.exec(String(n || '').toUpperCase().replace(/\s/g, ''));
+  return m ? m[1] + Number(m[2]) + m[3] : String(n || '').toUpperCase();
+}
+function kartenVon(kz){ var c = zustand.cache[kz]; return c ? c.karten : []; }
+function karteAktuell(){
+  var ks = kartenVon(zustand.set);
+  for (var i = 0; i < ks.length; i++) if (ks[i].nr === zustand.nummer) return ks[i];
+  return null;
+}
+
+auswahl($('setFeld'), $('setListe'), function(){
+  return zustand.sets.map(function(s){
+    return { wert: s.kz, text: s.kz + '  ' + (s.name || ''), zusatz: [s.jahr, s.gesamt ? s.gesamt + ' Karten' : ''].filter(Boolean).join(', '),
+      suche: (s.kz + ' ' + (s.name || '') + ' ' + (s.name_en || '')).toLowerCase(),
+      vorne: function(q){ return s.kz.toLowerCase().indexOf(q) === 0; } };
+  });
+}, function(kz){ setWaehlen(kz, ''); });
+
+auswahl($('nrFeld'), $('nrListe'), function(){
+  var spr = $('sprache').value;
+  return kartenVon(zustand.set).map(function(k){
+    var name = (spr === 'DE' && k.name_de) || k.name_en || k.name_de || '';
+    return { wert: k.nr, text: k.nr + '  ' + name, suche: (k.nr + ' ' + nrNorm(k.nr) + ' ' + (k.name_de || '') + ' ' + (k.name_en || '')).toLowerCase(),
+      vorne: function(q){ return nrNorm(k.nr).toLowerCase() === q || k.nr.toLowerCase() === q; } };
+  });
+}, function(nr){ zustand.nummer = nr; zustand.variante = ''; anzeigen(); });
+
+function setLaden(kz){
+  if (!kz) return Promise.resolve();
+  if (zustand.cache[kz]) return Promise.resolve();
+  $('urteil').className = 'urteil'; $('urteil').innerHTML = '<b>Lade Set …</b><span></span>';
+  return api('set', { set: kz }).then(function(d){ zustand.cache[kz] = d.setdaten; });
+}
+function setWaehlen(kz, nr){
+  zustand.set = kz; zustand.nummer = nr || ''; zustand.variante = '';
+  setLaden(kz).then(function(){ anzeigen(); if (!nr) $('nrFeld').focus(); })
+    .catch(function(e){ meldung(e.message, true); anzeigen(); });
+}
+
+['sprache', 'variante'].forEach(function(id){
+  $(id).addEventListener('change', function(){ if (id === 'variante') zustand.variante = $(id).value; else sp.set('sprache', $(id).value); anzeigen(); });
+});
+$('lagerort').addEventListener('change', function(){ sp.set('lagerort', $('lagerort').value); });
+$('seite').addEventListener('change', function(){ sp.set('seite', $('seite').value.trim()); });
+
+// ---------- Katalogbild (Seatable-Bilder brauchen einen Download-Link über n8n) ----------
+var bildCache = {}, bildLaeuft = {}, bildNr = 0, bildAktuell = '';
+function bildSetzen(url){
+  var img = $('katBild'); var nr = ++bildNr;
+  function zeig(u){ if (nr !== bildNr) return; bildAktuell = u; if (img.getAttribute('src') !== u) img.src = u; img.style.visibility = 'visible'; }
+  if (!url) { bildAktuell = ''; img.removeAttribute('src'); img.style.visibility = 'hidden'; return; }
+  if (url.indexOf('/asset/') < 0) return zeig(url);
+  if (bildCache[url]) return zeig(bildCache[url]);
+  if (img.getAttribute('data-quelle') !== url) { img.style.visibility = 'hidden'; img.setAttribute('data-quelle', url); }
+  if (!bildLaeuft[url]) bildLaeuft[url] = api('bild', { url: url }).then(function(d){ bildCache[url] = d.url; return d.url; })
+    .catch(function(){ return ''; }).then(function(u){ delete bildLaeuft[url]; return u; });
+  bildLaeuft[url].then(function(u){ if (u) zeig(u); });
+}
+$('katBild').addEventListener('click', function(){
+  if (!bildAktuell && !letztesFoto) return;
+  $('vglKat').src = bildAktuell || ''; $('vglFoto').src = letztesFoto || '';
+  $('vglFoto').parentNode.hidden = !letztesFoto;
+  $('vglKatText').textContent = 'Katalog: ' + $('katSet').textContent;
+  $('vergleich').className = 'vergleich an';
+});
+$('vergleich').addEventListener('click', function(){ $('vergleich').className = 'vergleich'; });
+
+// ---------- Anzeige ----------
+function urteil(klasse, gross, klein){
+  var u = $('urteil'); u.className = 'urteil ' + klasse; u.innerHTML = '';
+  var b = document.createElement('b'); b.textContent = gross; u.appendChild(b);
+  var s = document.createElement('span'); s.textContent = klein || ''; u.appendChild(s);
+}
+function exemplareVon(kz){ var c = zustand.cache[kz]; return c ? c.exemplare : []; }
+
+function anzeigen(){
+  $('setFeld').value = zustand.set ? setText(zustand.set) : '';
+  var k = karteAktuell();
+  var spr = $('sprache').value;
+  // Varianten
+  var vs = $('variante'); vs.innerHTML = '';
+  (k ? k.varianten : []).forEach(function(v){ var o = document.createElement('option'); o.textContent = v; vs.appendChild(o); });
+  if (k && k.varianten.indexOf(zustand.variante) < 0) zustand.variante = k.varianten[0] || '';
+  vs.value = zustand.variante;
+  var name = k ? ((spr === 'DE' && k.name_de) || k.name_en || k.name_de || '') : '';
+  $('nrFeld').value = k ? k.nr + '  ' + name : (zustand.nummer || '');
+  var darf = !!(k && zustand.variante && !zustand.laeuft);
+  $('vormerken').disabled = !darf; $('sammlung').disabled = !darf;
+  if (!zustand.set) { $('karteBox').hidden = true; return urteil('', 'Bereit', 'Karte fotografieren oder unten auswählen'); }
+  if (!k) { $('karteBox').hidden = true;
+    return zustand.nummer ? urteil('gb', 'Nicht im Katalog', zustand.set + ' ' + zustand.nummer + ' gibt es nicht – Nummer prüfen')
+                          : urteil('', 'Nummer wählen', setText(zustand.set)); }
+  // Karte
+  $('karteBox').hidden = false;
+  var bild = (spr === 'DE' && k.bild_de) || k.bild_en || k.bild_de || '';
+  bildSetzen(bild);
+  $('tipp').hidden = !bild;
+  $('katName').textContent = name || '–';
+  var s = zustand.setVon[zustand.set] || {};
+  $('katSet').textContent = zustand.set + ' ' + k.nr + (s.gesamt ? '/' + s.gesamt : '') + ' · ' + (s.name || '');
+  var praefix = zustand.set + '|' + k.nr + '|';
+  var eigene = exemplareVon(zustand.set).filter(function(e){ return e.s.indexOf(praefix) === 0; });
+  var schl = praefix + zustand.variante + '|' + spr;
+  var e = eigene.filter(function(x){ return x.s === schl; })[0];
+  var andere = eigene.filter(function(x){ return x.s !== schl; }).map(function(x){
+    var t = x.s.split('|'); return t[3] + ' ' + t[2] + (x.status === 'vorgemerkt' ? ' (vorgemerkt)' : '') + (x.anzahl > 1 ? ' ' + x.anzahl + '×' : '');
+  });
+  $('andere').textContent = andere.length ? 'Außerdem: ' + andere.join(', ') : '';
+  if (!e) return urteil('gr', 'Fehlt', spr + ' · ' + zustand.variante);
+  var wo = [e.lagerort, e.seite ? 'Seite ' + e.seite : ''].filter(Boolean).join(', ');
+  if (e.status === 'vorgemerkt') return urteil('gb', 'Vorgemerkt', (e.anzahl > 1 ? e.anzahl + '× · ' : '') + spr + ' · ' + zustand.variante);
+  urteil('rt', 'Hast du', (e.anzahl > 1 ? e.anzahl + '× · ' : '') + spr + ' · ' + zustand.variante + (wo ? ' · ' + wo : ''));
+}
+
+// ---------- Speichern ----------
+function speichern(ziel){
+  var k = karteAktuell(); if (!k || zustand.laeuft) return;
+  zustand.laeuft = true; anzeigen();
+  var daten = { set: zustand.set, nummer: k.nr, variante: zustand.variante, sprache: $('sprache').value, ziel: ziel };
+  if (ziel === 'in Sammlung') { daten.lagerort_id = $('lagerort').value; daten.seite = $('seite').value.trim(); }
+  api('speichern', daten).then(function(d){
+    var c = zustand.cache[zustand.set];
+    var praefix = zustand.set + '|' + k.nr + '|';
+    c.exemplare = c.exemplare.filter(function(x){ return x.s.indexOf(praefix) !== 0; }).concat(d.exemplare || []);
+    meldung(d.text || 'Gespeichert');
+  }).catch(function(e){ meldung(e.message, true); })
+    .then(function(){ zustand.laeuft = false; anzeigen(); });
+}
+$('vormerken').addEventListener('click', function(){ speichern('vorgemerkt'); });
+$('sammlung').addEventListener('click', function(){ speichern('in Sammlung'); });
+
+// ---------- Kamera ----------
+var strom = null;
+function kameraStarten(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('keine Kamera-Schnittstelle'));
+  return navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } } })
+    .then(function(s){
+      strom = s; var v = $('vid'); v.srcObject = s; v.play().catch(function(){});
+      var spur = s.getVideoTracks()[0];
+      try { var cap = spur.getCapabilities ? spur.getCapabilities() : {}; if (cap.torch) $('licht').hidden = false; } catch (e) {}
+    });
+}
+function ersatzZeigen(grund){
+  $('vid').hidden = true; $('rahmen').hidden = true; $('kamHinweis').hidden = true;
+  $('ersatz').hidden = false; $('ersatzText').textContent = grund;
+}
+var lichtAn = false;
+$('licht').addEventListener('click', function(ev){
+  ev.stopPropagation(); if (!strom) return; lichtAn = !lichtAn;
+  strom.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: lichtAn }] }).catch(function(){});
+});
+
+function bildVerkleinern(quelle, w, h){
+  var max = 1280, f = Math.min(1, max / Math.max(w, h));
+  var c = document.createElement('canvas'); c.width = Math.round(w * f); c.height = Math.round(h * f);
+  c.getContext('2d').drawImage(quelle, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+function erkennen(dataUrl){
+  if (zustand.laeuft) return;
+  zustand.laeuft = true; $('laden').className = 'laden an'; letztesFoto = dataUrl;
+  api('erkennen', { bild: dataUrl.split(',')[1], sprache_vorher: $('sprache').value }).then(function(d){
+    if (d.setdaten) zustand.cache[d.setdaten.set] = d.setdaten;
+    var e = d.erkannt || {};
+    if (e.sprache && ['DE', 'EN', 'ES', 'FR', 'IT'].indexOf(e.sprache) >= 0) $('sprache').value = e.sprache;
+    zustand.set = e.set || ''; zustand.nummer = e.nummer || ''; zustand.variante = e.variante || '';
+    if (e.hinweis) meldung(e.hinweis, true);
+  }).catch(function(e){ meldung(e.message, true); })
+    .then(function(){ zustand.laeuft = false; $('laden').className = 'laden'; anzeigen(); });
+}
+$('kam').addEventListener('click', function(ev){
+  if (ev.target.closest('button') || ev.target.id === 'datei') return;
+  var v = $('vid');
+  if (!strom || !v.videoWidth) return;
+  erkennen(bildVerkleinern(v, v.videoWidth, v.videoHeight));
+});
+$('fotoKnopf').addEventListener('click', function(ev){ ev.stopPropagation(); $('datei').click(); });
+$('datei').addEventListener('change', function(){
+  var f = this.files && this.files[0]; if (!f) return;
+  var img = new Image(); var url = URL.createObjectURL(f);
+  img.onload = function(){ var d = bildVerkleinern(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(url); erkennen(d); };
+  img.src = url; this.value = '';
+});
+
+// ---------- Start ----------
+$('sprache').value = sp.get('sprache') || 'DE';
+$('seite').value = sp.get('seite') || '';
+if (!SCHLUESSEL) { urteil('rt', 'Kein Zugang', 'Link mit #k=SCHLÜSSEL am Ende öffnen'); return; }
+kameraStarten().catch(function(e){ ersatzZeigen('Live-Vorschau nicht möglich (' + (e && e.name ? e.name : e.message) + '). Foto über die Kamera-App aufnehmen.'); });
+api('start').then(function(d){
+  zustand.sets = d.sets || []; d.sets.forEach(function(s){ zustand.setVon[s.kz] = s; });
+  zustand.lagerorte = d.lagerorte || [];
+  var lo = $('lagerort');
+  zustand.lagerorte.forEach(function(l){ var o = document.createElement('option'); o.value = l.id; o.textContent = l.name; lo.appendChild(o); });
+  lo.value = sp.get('lagerort') || '';
+  anzeigen();
+}).catch(function(e){ urteil('rt', 'Fehler', e.message); });
+})();
+</script>
+</body>
+</html>
