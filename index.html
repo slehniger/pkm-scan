@@ -23,8 +23,8 @@
 [hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--tx);
   font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
-body{padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-.kam{position:relative;background:var(--cam);aspect-ratio:3/4;max-height:52vh;width:100%;overflow:hidden;touch-action:manipulation}
+body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-bottom,0px))}
+.kam{position:relative;background:var(--cam);aspect-ratio:3/4;max-height:44vh;width:100%;overflow:hidden;touch-action:manipulation}
 .kam video,.kam img{width:100%;height:100%;object-fit:cover;display:block}
 .rahmen{position:absolute;left:50%;top:50%;width:62%;aspect-ratio:63/88;transform:translate(-50%,-50%);
   border:3px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.28);pointer-events:none}
@@ -66,12 +66,19 @@ body{padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
 .liste div small{color:var(--mt)}
 .liste div.akt{background:var(--bg)}
 .breit{grid-column:1/-1}
-.knoepfe{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px 16px 16px}
-.knoepfe button{font:inherit;font-size:18px;font-weight:700;padding:16px 8px;border-radius:14px;border:2px solid var(--ak);
+.leiste{position:fixed;left:0;right:0;bottom:0;z-index:25;display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;
+  padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--ln)}
+.leiste .aktion{font:inherit;font-size:17px;font-weight:700;padding:14px 6px;border-radius:14px;border:2px solid var(--ak);
   background:var(--fl);color:var(--ak);min-height:58px}
-.knoepfe button.voll{background:var(--ak);color:var(--akt)}
-.knoepfe button:disabled{opacity:.4}
-.meldung{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));background:var(--tx);color:var(--bg);
+.leiste .aktion.voll{background:var(--ak);color:var(--akt)}
+.leiste button:disabled{opacity:.4}
+.ausloeser{width:78px;height:78px;border-radius:50%;border:5px solid var(--ak);background:var(--fl);padding:6px;display:flex;align-items:center;justify-content:center}
+.ausloeser span{display:block;width:100%;height:100%;border-radius:50%;background:var(--ak)}
+.ausloeser:active span{transform:scale(.88)}
+.ausloeser.laeuft span{animation:puls 1s ease-in-out infinite alternate}
+@keyframes puls{from{opacity:1}to{opacity:.35}}
+@media (prefers-reduced-motion: reduce){.ausloeser.laeuft span{animation:none;opacity:.5}}
+.meldung{position:fixed;left:12px;right:12px;bottom:calc(122px + env(safe-area-inset-bottom,0px));background:var(--tx);color:var(--bg);
   padding:13px 14px;border-radius:12px;font-size:15px;transform:translateY(200%);visibility:hidden;transition:transform .2s;z-index:30}
 .meldung.an{transform:none;visibility:visible}
 .meldung.fehler{background:var(--rt);color:#fff}
@@ -83,7 +90,7 @@ body{padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
   <video id="vid" playsinline muted autoplay></video>
   <img id="standbild" alt="" hidden>
   <div class="rahmen" id="rahmen"></div>
-  <div class="hinweis" id="kamHinweis">Karte in den Rahmen halten und tippen</div>
+  <div class="hinweis" id="kamHinweis">Karte in den Rahmen halten, unten auslösen</div>
   <button class="licht" id="licht" hidden>Licht</button>
   <div class="knopfkam" id="ersatz" hidden>
     <button id="fotoKnopf">Foto aufnehmen</button>
@@ -125,9 +132,10 @@ body{padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
   <div class="feld"><label for="seite">Seite</label><input id="seite" inputmode="numeric" autocomplete="off"></div>
 </div>
 
-<div class="knoepfe">
-  <button id="vormerken" disabled>Vormerken</button>
-  <button id="sammlung" class="voll" disabled>In Sammlung</button>
+<div class="leiste">
+  <button id="vormerken" class="aktion" disabled>Vormerken</button>
+  <button id="ausloeser" class="ausloeser" aria-label="Karte erkennen"><span></span></button>
+  <button id="sammlung" class="aktion voll" disabled>In Sammlung</button>
 </div>
 
 <div class="meldung" id="meldung"></div>
@@ -302,7 +310,8 @@ function anzeigen(){
   $('karteBox').hidden = false;
   var bild = (spr === 'DE' && k.bild_de) || k.bild_en || k.bild_de || '';
   bildSetzen(bild);
-  $('tipp').hidden = !bild;
+  $('katBild').hidden = !bild;
+  $('tipp').textContent = bild ? 'Bild antippen zum Vergleichen' : 'Noch kein Katalogbild in Seatable';
   $('katName').textContent = name || '–';
   var s = zustand.setVon[zustand.set] || {};
   $('katSet').textContent = zustand.set + ' ' + k.nr + (s.gesamt ? '/' + s.gesamt : '') + ' · ' + (s.name || '');
@@ -366,7 +375,7 @@ function bildVerkleinern(quelle, w, h){
 }
 function erkennen(dataUrl){
   if (zustand.laeuft) return;
-  zustand.laeuft = true; $('laden').className = 'laden an'; letztesFoto = dataUrl;
+  zustand.laeuft = true; $('laden').className = 'laden an'; $('ausloeser').className = 'ausloeser laeuft'; letztesFoto = dataUrl;
   api('erkennen', { bild: dataUrl.split(',')[1], sprache_vorher: $('sprache').value }).then(function(d){
     if (d.setdaten) zustand.cache[d.setdaten.set] = d.setdaten;
     var e = d.erkannt || {};
@@ -374,13 +383,17 @@ function erkennen(dataUrl){
     zustand.set = e.set || ''; zustand.nummer = e.nummer || ''; zustand.variante = e.variante || '';
     if (e.hinweis) meldung(e.hinweis, true);
   }).catch(function(e){ meldung(e.message, true); })
-    .then(function(){ zustand.laeuft = false; $('laden').className = 'laden'; anzeigen(); });
+    .then(function(){ zustand.laeuft = false; $('laden').className = 'laden'; $('ausloeser').className = 'ausloeser'; anzeigen(); });
 }
+function ausloesen(){
+  var v = $('vid');
+  if (strom && v.videoWidth) erkennen(bildVerkleinern(v, v.videoWidth, v.videoHeight));
+  else $('datei').click();
+}
+$('ausloeser').addEventListener('click', ausloesen);
 $('kam').addEventListener('click', function(ev){
   if (ev.target.closest('button') || ev.target.id === 'datei') return;
-  var v = $('vid');
-  if (!strom || !v.videoWidth) return;
-  erkennen(bildVerkleinern(v, v.videoWidth, v.videoHeight));
+  if (strom) ausloesen();
 });
 $('fotoKnopf').addEventListener('click', function(ev){ ev.stopPropagation(); $('datei').click(); });
 $('datei').addEventListener('change', function(){
