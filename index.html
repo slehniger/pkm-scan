@@ -161,6 +161,19 @@ if (SCHLUESSEL.indexOf('__') === 0) {
   if (m) sp.set('schluessel', m[1]);   // Schlüssel bleibt im Link, damit das Home-Bildschirm-Symbol ihn mitnimmt
 }
 
+var GERAET = sp.get('geraet');
+if (!/^[A-Za-z0-9]{16,64}$/.test(GERAET)) {
+  var zf = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789', arr = new Uint32Array(24); GERAET = '';
+  (window.crypto || window.msCrypto).getRandomValues(arr); for (var i = 0; i < arr.length; i++) GERAET += zf[arr[i] % zf.length];
+  sp.set('geraet', GERAET);
+}
+var GERAET_NAME = (function(){
+  var u = navigator.userAgent || '';
+  var g = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : 'Gerät';
+  var b = /CriOS|Chrome/.test(u) ? 'Chrome' : /FxiOS|Firefox/.test(u) ? 'Firefox' : /Safari/.test(u) ? 'Safari' : 'Browser';
+  var hb = (window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) ? ' · Home-Bildschirm' : '';
+  return g + ' · ' + b + hb;
+})();
 var $ = function(id){ return document.getElementById(id); };
 var letztesFoto = '';
 var zustand = { sets: [], setVon: {}, lagerorte: [], cache: {}, set: '', nummer: '', variante: '', laeuft: false };
@@ -171,14 +184,14 @@ function meldung(t, fehler){
 }
 
 function api(aktion, daten){
-  var body = Object.assign({ k: SCHLUESSEL, aktion: aktion }, daten || {});
+  var body = Object.assign({ k: SCHLUESSEL, g: GERAET, gname: GERAET_NAME, aktion: aktion }, daten || {});
   // Formular-Format statt JSON: einfache Anfrage ohne CORS-Vorabprüfung
   return fetch(API, { method: 'POST', body: new URLSearchParams({ d: JSON.stringify(body) }) })
     .then(function(r){ return r.text().then(function(t){
       var d; try { d = JSON.parse(t); } catch (e) { throw new Error('Antwort nicht lesbar (HTTP ' + r.status + ')'); }
       if (Array.isArray(d)) d = d[0] || {};
       if (!r.ok && !d.fehler) d.fehler = 'HTTP ' + r.status + (d.message ? ': ' + d.message : '');
-      if (!d.ok) throw new Error(d.fehler || 'Unbekannter Fehler');
+      if (!d.ok) { var f = new Error(d.fehler || 'Unbekannter Fehler'); f.geraet = d.geraet || ''; throw f; }
       return d;
     }); }, function(e){ throw new Error('Keine Verbindung zu n8n (' + (e && e.message ? e.message : 'Netzwerk') + ')'); });
 }
@@ -242,8 +255,17 @@ auswahl($('nrFeld'), $('nrListe'), function(){
     return { wert: k.nr, text: k.nr + '  ' + name, suche: (k.nr + ' ' + nrNorm(k.nr) + ' ' + (k.name_de || '') + ' ' + (k.name_en || '')).toLowerCase(),
       vorne: function(q){ return nrNorm(k.nr).toLowerCase() === q || k.nr.toLowerCase() === q; } };
   });
-}, function(nr){ zustand.nummer = nr; zustand.variante = ''; anzeigen(); });
+}, function(nr){ zustand.nummer = nr; zustand.variante = ''; anzeigen(); besitzAuffrischen(); });
 
+function besitzAuffrischen(){
+  var kz = zustand.set, nr = zustand.nummer; if (!kz || !nr || !zustand.cache[kz]) return;
+  api('besitz', { set: kz, nummer: nr }).then(function(d){ cacheErsetzen(kz, nr, d.exemplare); if (zustand.set === kz && zustand.nummer === nr) anzeigen(); })
+    .catch(function(){});
+}
+function cacheErsetzen(kz, nr, rows){
+  var c = zustand.cache[kz]; if (!c) return; var praefix = kz + '|' + nr + '|';
+  c.exemplare = c.exemplare.filter(function(x){ return x.s.indexOf(praefix) !== 0; }).concat(rows || []);
+}
 function setLaden(kz){
   if (!kz) return Promise.resolve();
   if (zustand.cache[kz]) return Promise.resolve();
@@ -339,14 +361,23 @@ function anzeigen(){
 // ---------- Speichern ----------
 function speichern(ziel){
   var k = karteAktuell(); if (!k || zustand.laeuft) return;
+  var spr = $('sprache').value, schl = zustand.set + '|' + k.nr + '|' + zustand.variante + '|' + spr;
+  var rows = exemplareVon(zustand.set).filter(function(x){ return x.s === schl; });
+  var summe = function(st){ return rows.filter(function(x){ return x.status === st; }).reduce(function(a, x){ return a + (x.anzahl || 1); }, 0); };
+  var nV = summe('vorgemerkt'), nS = summe('in Sammlung');
+  if (ziel === 'vorgemerkt' && (nV || nS)) {
+    if (!window.confirm((nS ? 'Schon in Sammlung (' + nS + '×)' : 'Schon vorgemerkt (' + nV + '×)') + '. Trotzdem ein weiteres Exemplar vormerken?')) return;
+  }
+  if (ziel === 'in Sammlung' && !nV && nS) {
+    if (!window.confirm('Schon in Sammlung (' + nS + '×). Anzahl auf ' + (nS + 1) + ' erhöhen?')) return;
+  }
+  var stand = rows.length ? rows.map(function(x){ return x.status + ':' + (x.anzahl || 1); }).sort().join('|') : 'leer';
   zustand.laeuft = true; anzeigen();
-  var daten = { set: zustand.set, nummer: k.nr, variante: zustand.variante, sprache: $('sprache').value, ziel: ziel };
+  var daten = { set: zustand.set, nummer: k.nr, variante: zustand.variante, sprache: spr, ziel: ziel, stand: stand };
   if (ziel === 'in Sammlung') { daten.lagerort_id = $('lagerort').value; daten.seite = $('seite').value.trim(); }
   api('speichern', daten).then(function(d){
-    var c = zustand.cache[zustand.set];
-    var praefix = zustand.set + '|' + k.nr + '|';
-    c.exemplare = c.exemplare.filter(function(x){ return x.s.indexOf(praefix) !== 0; }).concat(d.exemplare || []);
-    meldung(d.text || 'Gespeichert');
+    cacheErsetzen(zustand.set, k.nr, d.exemplare);
+    meldung(d.text || 'Gespeichert', !!d.konflikt);
   }).catch(function(e){ meldung(e.message, true); })
     .then(function(){ zustand.laeuft = false; anzeigen(); });
 }
@@ -422,7 +453,7 @@ api('start').then(function(d){
   zustand.lagerorte.forEach(function(l){ var o = document.createElement('option'); o.value = l.id; o.textContent = l.name; lo.appendChild(o); });
   lo.value = sp.get('lagerort') || '';
   anzeigen();
-}).catch(function(e){ urteil('rt', 'Fehler', e.message); });
+}).catch(function(e){ if (e.geraet) urteil('gb', 'Gerät freigeben', e.message); else urteil('rt', 'Fehler', e.message); });
 })();
 </script>
 </body>
