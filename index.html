@@ -50,6 +50,8 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
 .vergleich .zu{color:#fff;font-size:15px;opacity:.8}
 .karte .nm{font-weight:700;font-size:18px}
 .karte .kl{color:var(--mt);font-size:14px}
+.karte .dt{font-size:17px;font-weight:600;margin:2px 0}
+.karte .dt span{display:inline-block;padding:1px 7px;margin:2px 4px 2px 0;border-radius:6px;background:var(--bg);border:1px solid var(--ln)}
 .andere{margin-top:4px;font-size:14px}
 .felder{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 16px}
 .feld{display:flex;flex-direction:column;gap:4px;position:relative;min-width:0}
@@ -106,6 +108,7 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
   <img id="katBild" alt="">
   <div style="min-width:0">
     <div class="nm" id="katName"></div>
+    <div class="dt" id="katDetails"></div>
     <div class="kl" id="katSet"></div>
     <div class="andere" id="andere"></div>
     <div class="tipp" id="tipp">Bild antippen zum Vergleichen</div>
@@ -276,7 +279,7 @@ $('katBild').addEventListener('click', function(){
   if (!bildAktuell && !letztesFoto) return;
   $('vglKat').src = bildAktuell || ''; $('vglFoto').src = letztesFoto || '';
   $('vglFoto').parentNode.hidden = !letztesFoto;
-  $('vglKatText').textContent = 'Katalog: ' + $('katSet').textContent;
+  $('vglKatText').textContent = 'Katalog: ' + $('katName').textContent + ' · ' + Array.prototype.map.call($('katDetails').children, function(x){ return x.textContent; }).join(' · ');
   $('vergleich').className = 'vergleich an';
 });
 $('vergleich').addEventListener('click', function(){ $('vergleich').className = 'vergleich'; });
@@ -314,7 +317,11 @@ function anzeigen(){
   $('tipp').textContent = bild ? 'Bild antippen zum Vergleichen' : 'Noch kein Katalogbild in Seatable';
   $('katName').textContent = name || '–';
   var s = zustand.setVon[zustand.set] || {};
-  $('katSet').textContent = zustand.set + ' ' + k.nr + (s.gesamt ? '/' + s.gesamt : '') + ' · ' + (s.name || '');
+  var SPRACHE = { DE: 'Deutsch', EN: 'Englisch', ES: 'Spanisch', FR: 'Französisch', IT: 'Italienisch' };
+  var det = $('katDetails'); det.innerHTML = '';
+  [SPRACHE[spr] || spr, zustand.variante || '–', zustand.set + ' ' + k.nr + (s.gesamt ? '/' + s.gesamt : '')].forEach(function(t){
+    var x = document.createElement('span'); x.textContent = t; det.appendChild(x); });
+  $('katSet').textContent = (s.name || '') + (s.jahr ? ' (' + s.jahr + ')' : '');
   var praefix = zustand.set + '|' + k.nr + '|';
   var eigene = exemplareVon(zustand.set).filter(function(e){ return e.s.indexOf(praefix) === 0; });
   var schl = praefix + zustand.variante + '|' + spr;
