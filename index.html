@@ -143,7 +143,7 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
   <div class="feld"><label for="seite">Seite</label><input id="seite" inputmode="numeric" autocomplete="off"></div>
 </div>
 
-<div class="version">Seite v11</div>
+<div class="version">Seite v12</div>
 
 <div class="leiste">
   <button id="vormerken" class="aktion" disabled>Vormerken</button>
@@ -288,7 +288,7 @@ function setWaehlen(kz, nr){
   zustand.set = kz; zustand.nummer = nr || ''; zustand.variante = '';
   setLaden(kz).then(function(){
     if (zustand.nrWunsch && zustand.set === kz) {
-      var w = nrNorm(zustand.nrWunsch), t = kartenVon(kz).filter(function(c){ return nrNorm(c.nr) === w; })[0];
+      var w = nrNorm(zustand.nrWunsch), t = kartenVon(kz).filter(function(c){ return nrPasst(c.nr, zustand.nrWunsch); })[0];
       zustand.nrWunsch = '';
       if (t) { zustand.nummer = t.nr; anzeigen(); besitzAuffrischen(); return; }
       meldung(kz + ' ' + w + ' ist nicht im Katalog – Nummer prüfen', true);
@@ -383,8 +383,8 @@ function anzeigen(){
 function hilfeLesen(t){
   t = String(t || '').trim().toUpperCase().replace(/\s*(\/|VON)\s*/g, '/').replace(/\s+/g, ' ');
   // Prize Pack: „PP MEG 3“, „PP MEG-003“, „PP SWSH 149“
-  var pp = /^PP ?([A-Z]{2,5})[ -]?([A-Z]{0,3}\d{1,3}[A-Z]?)(?:\/\d{1,3})?$/.exec(t);
-  if (pp) return { pp: true, code: pp[1], nr: pp[2], roh: t };
+  var pp = /^PP ?(\d{1,2})? ?([A-Z]{2,5})[ -]?([A-Z]{0,3}\d{1,3}[A-Z]?)(?:\/\d{1,3})?$/.exec(t);
+  if (pp) return { pp: true, serie: pp[1] ? 'PP' + Number(pp[1]) : '', code: pp[2], nr: pp[3], roh: t };
   var m = /^(?:([A-Z0-9][A-Z0-9.-]{1,7})\s+)?([A-Z]{0,3}\d{1,3}[A-Z]?)(?:\/([A-Z]{0,3})(\d{1,3}))?$/.exec(t);
   if (m) {
     var h = { kz: m[1] || '', nr: m[2], gesamt: m[4] ? Number(m[4]) : 0, name: '', roh: t };
@@ -400,6 +400,13 @@ function hilfeLesen(t){
   if (n) return { kz: '', nr: n[2], gesamt: n[4] ? Number(n[4]) : 0, name: n[1], roh: t };
   return null;
 }
+// Nummernvergleich auch für Prize-Pack-Nummern „SCR-119“: „119“, „SCR 119“, „SCR-019“ passen
+function nrPasst(kartenNr, wunsch){
+  if (nrNorm(kartenNr) === nrNorm(wunsch)) return true;
+  var k = /^([A-Z]+)-0*(\d+)([A-Z]?)$/.exec(String(kartenNr || '').toUpperCase());
+  var w = /^([A-Z]*)[ -]?0*(\d+)([A-Z]?)$/.exec(String(wunsch || '').toUpperCase().trim());
+  return !!(k && w && k[2] === w[2] && k[3] === w[3] && (!w[1] || w[1] === k[1]));
+}
 function setNachKz(kz){ return zustand.sets.filter(function(x){ return x.kz.toUpperCase() === kz; })[0]; }
 function nameNorm(s){ return String(s || '').toLowerCase().replace(/pok[eé]mon/g, ' ').replace(/^\s*ex\s+/, '').replace(/[^a-z0-9äöüß]+/g, ' ').trim(); }
 function kandidatenZeigen(k, grund){
@@ -413,7 +420,13 @@ function hilfeAufloesen(h){
   if (h.pp) {
     return api('ppsuche', { code: h.code, nummer: h.nr }).then(function(d){
       var t = d.treffer || [];
-      if (!t.length) return meldung(h.code + ' ' + h.nr + ' kommt in keinem Prize Pack (PP1–PP9) vor', true);
+      if (!t.length) return meldung(h.code + ' ' + h.nr + ' kommt in keinem Prize Pack vor – Kürzel prüfen (z. B. SCR statt SRC)', true);
+      // „PP6 SCR 119“: gewünschte Serie, falls die Karte dort vorkommt
+      if (h.serie) {
+        var s = t.filter(function(x){ return x.set === h.serie; })[0];
+        if (!s) return meldung(h.code + ' ' + h.nr + ' ist nicht in ' + h.serie + ', sondern in ' + t.map(function(x){ return x.set; }).join(', '), true);
+        t = [s].concat(t.filter(function(x){ return x !== s; }));
+      }
       zustand.nrWunsch = t[0].nr; setWaehlen(t[0].set, '');
       if (t.length > 1) meldung('Prize Pack – auch in ' + t.slice(1).map(function(x){ return x.set; }).join(', ') + '; Besitz gilt für alle Serien');
     }).catch(function(e){ meldung(e.message, true); });
@@ -447,7 +460,7 @@ function hilfeAufloesen(h){
 }
 function hilfeSuchen(){
   var h = hilfeLesen($('hilfe').value);
-  if (!h) return meldung('Nicht verstanden. Beispiele: „DX 78“, „78/107“, „EX Deoxys 78“, „PP MEG 3“', true);
+  if (!h) return meldung('Nicht verstanden. Beispiele: „DX 78“, „78/107“, „EX Deoxys 78“, „PP SCR 119“, „PP6 SCR 119“', true);
   $('hilfe').blur(); $('hilfeFeld').classList.remove('achtung');
   if (zustand.fehlschlag && letztesFoto && !h.pp) return erkennen(letztesFoto, h.roh, h);
   hilfeAufloesen(h);
