@@ -157,7 +157,7 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
   <div class="feld"><label for="seite">Seite</label><input id="seite" inputmode="numeric" autocomplete="off"></div>
 </div>
 
-<div class="version">Seite v13</div>
+<div class="version">Seite v14</div>
 
 <div class="leiste">
   <button id="vormerken" class="aktion" disabled>Vormerken</button>
@@ -199,7 +199,7 @@ var GERAET_NAME = (function(){
   return g + ' · ' + b + hb;
 })();
 var $ = function(id){ return document.getElementById(id); };
-var letztesFoto = '';
+var letztesFoto = '', kartenFoto = '', fotoFuer = '';
 var zustand = { kandidaten: [], nrWunsch: '', fehlschlag: false,
    sets: [], setVon: {}, lagerorte: [], cache: {}, set: '', nummer: '', variante: '', laeuft: false };
 
@@ -340,6 +340,7 @@ $('katBild').addEventListener('click', function(){
   $('vergleich').className = 'vergleich an';
 });
 $('vergleich').addEventListener('click', function(){ $('vergleich').className = 'vergleich'; });
+$('tipp').addEventListener('click', function(){ var k = karteAktuell(); if (k && !k.bild_de && !k.bild_en) fotoAlsKatalogbild(true); });
 
 // ---------- Anzeige ----------
 function urteil(klasse, gross, klein){
@@ -374,7 +375,9 @@ function anzeigen(){
   var bild = (spr === 'DE' && k.bild_de) || k.bild_en || k.bild_de || '';
   bildSetzen(bild);
   $('katBild').hidden = !bild;
-  $('tipp').textContent = bild ? 'Bild antippen zum Vergleichen' : 'Noch kein Katalogbild in Seatable';
+  var fotoDa = !bild && kartenFoto && fotoFuer === zustand.set + '|' + k.nr;
+  $('tipp').textContent = bild ? 'Bild antippen zum Vergleichen' : (fotoDa ? 'Noch kein Katalogbild – hier tippen, um dein Foto zu übernehmen' : 'Noch kein Katalogbild in Seatable');
+  $('tipp').style.textDecoration = fotoDa ? 'underline' : 'none';
   $('katName').textContent = name || '–';
   var s = zustand.setVon[zustand.set] || {};
   var SPRACHE = { DE: 'Deutsch', EN: 'Englisch', ES: 'Spanisch', FR: 'Französisch', IT: 'Italienisch' };
@@ -533,6 +536,9 @@ function speichern(ziel){
   api('speichern', daten).then(function(d){
     cacheErsetzen(zustand.set, k.nr, d.exemplare);
     meldung(d.text || 'Gespeichert', !!d.konflikt);
+    // v14: Karte ohne Katalogbild → nach Rückfrage das Scan-Foto übernehmen
+    var kk = karteAktuell();
+    if (!d.konflikt && kk && !kk.bild_de && !kk.bild_en) setTimeout(function(){ fotoAlsKatalogbild(true); }, 300);
   }).catch(function(e){ meldung(e.message, true); })
     .then(function(){ zustand.laeuft = false; anzeigen(); });
 }
@@ -576,6 +582,26 @@ function bildVerkleinern(quelle, w, h){
   c.getContext('2d').drawImage(quelle, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.85);
 }
+// v14: Kartenausschnitt (Rahmen) aus dem Kamerabild für „Foto als Katalogbild“
+function kartenAusschnitt(v){
+  try {
+    var kb = $('kam').getBoundingClientRect(), rb = $('rahmen').getBoundingClientRect();
+    var s = Math.max(kb.width / v.videoWidth, kb.height / v.videoHeight);
+    var ox = (v.videoWidth * s - kb.width) / 2, oy = (v.videoHeight * s - kb.height) / 2;
+    var sx = (rb.left - kb.left + ox) / s, sy = (rb.top - kb.top + oy) / s, sw = rb.width / s, sh = rb.height / s;
+    var c = document.createElement('canvas'); c.width = 600; c.height = 840;
+    c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, 600, 840);
+    return c.toDataURL('image/jpeg', 0.85);
+  } catch (e) { return ''; }
+}
+function fotoAlsKatalogbild(nachfragen){
+  var k = karteAktuell(); if (!k || !kartenFoto || fotoFuer !== zustand.set + '|' + k.nr) return;
+  if (nachfragen && !window.confirm('Für diese Karte gibt es noch kein Katalogbild. Dein Foto als Katalogbild übernehmen?')) return;
+  var kz = zustand.set;
+  api('fotobild', { set: kz, nummer: k.nr, variante: zustand.variante, sprache: $('sprache').value, bild: kartenFoto.split(',')[1] })
+    .then(function(d){ if (d.setdaten) zustand.cache[kz] = d.setdaten; meldung(d.text || 'Foto übernommen'); anzeigen(); })
+    .catch(function(e){ meldung(e.message, true); });
+}
 function erkennen(dataUrl, hinweisNummer, hilfe){
   if (zustand.laeuft) return;
   zustand.laeuft = true; $('laden').className = 'laden an'; $('ausloeser').className = 'ausloeser laeuft'; letztesFoto = dataUrl;
@@ -587,6 +613,7 @@ function erkennen(dataUrl, hinweisNummer, hilfe){
     var e = d.erkannt || {};
     if (e.sprache && ['DE', 'EN', 'ES', 'FR', 'IT'].indexOf(e.sprache) >= 0) $('sprache').value = e.sprache;
     zustand.set = e.set || ''; zustand.nummer = e.nummer || ''; zustand.variante = e.variante || '';
+    fotoFuer = zustand.set + '|' + zustand.nummer;
     ok = !!(zustand.set && karteAktuell());
     if (e.hinweis) meldung(e.hinweis, true);
   }).catch(function(e){ meldung(e.message, true); })
@@ -600,7 +627,7 @@ function erkennen(dataUrl, hinweisNummer, hilfe){
 }
 function ausloesen(){
   var v = $('vid');
-  if (strom && v.videoWidth) erkennen(bildVerkleinern(v, v.videoWidth, v.videoHeight));
+  if (strom && v.videoWidth) { kartenFoto = kartenAusschnitt(v); erkennen(bildVerkleinern(v, v.videoWidth, v.videoHeight)); }
   else $('datei').click();
 }
 $('ausloeser').addEventListener('click', ausloesen);
@@ -612,7 +639,7 @@ $('fotoKnopf').addEventListener('click', function(ev){ ev.stopPropagation(); $('
 $('datei').addEventListener('change', function(){
   var f = this.files && this.files[0]; if (!f) return;
   var img = new Image(); var url = URL.createObjectURL(f);
-  img.onload = function(){ var d = bildVerkleinern(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(url); erkennen(d); };
+  img.onload = function(){ var d = bildVerkleinern(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(url); kartenFoto = d; erkennen(d); };
   img.src = url; this.value = '';
 });
 
