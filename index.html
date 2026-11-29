@@ -48,6 +48,13 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
 .vergleich figure{flex:1;margin:0;text-align:center;color:#fff;font-size:14px;min-width:0}
 .vergleich img{width:100%;max-height:70vh;object-fit:contain;border-radius:10px;background:#222}
 .vergleich .zu{color:#fff;font-size:15px;opacity:.8}
+.wahl{position:fixed;inset:0;z-index:45;background:rgba(5,8,20,.75);display:none;align-items:flex-end;justify-content:center}
+.wahl.an{display:flex}
+.wahl .box{background:var(--fl);color:var(--tx);width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))}
+.wahl .box b{display:block;font-size:17px;margin-bottom:4px}
+.wahl .box p{margin:0 0 12px;color:var(--mt);font-size:14px}
+.wahl .box button{display:block;width:100%;font:inherit;font-size:17px;padding:13px;margin-top:8px;border-radius:12px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);text-align:left}
+.wahl .box button.ab{text-align:center;color:var(--mt)}
 .karte .nm{font-weight:700;font-size:18px}
 .karte .kl{color:var(--mt);font-size:14px}
 .karte .dt{font-size:17px;font-weight:600;margin:2px 0}
@@ -121,6 +128,13 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
   </div>
 </div>
 
+<div class="wahl" id="wahl"><div class="box">
+  <b>Variante ergänzen</b>
+  <p id="wahlText">Nur wählen, wenn du die Karte in dieser Variante vor dir hast.</p>
+  <div id="wahlListe"></div>
+  <button class="ab" id="wahlAb">Abbrechen</button>
+</div></div>
+
 <div class="vergleich" id="vergleich">
   <div class="paar">
     <figure><img id="vglFoto" alt="Dein Foto"><figcaption>Dein Foto</figcaption></figure>
@@ -143,7 +157,7 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
   <div class="feld"><label for="seite">Seite</label><input id="seite" inputmode="numeric" autocomplete="off"></div>
 </div>
 
-<div class="version">Seite v12</div>
+<div class="version">Seite v13</div>
 
 <div class="leiste">
   <button id="vormerken" class="aktion" disabled>Vormerken</button>
@@ -298,7 +312,9 @@ function setWaehlen(kz, nr){
 }
 
 ['sprache', 'variante'].forEach(function(id){
-  $(id).addEventListener('change', function(){ if (id === 'variante') zustand.variante = $(id).value; else sp.set('sprache', $(id).value); anzeigen(); });
+  $(id).addEventListener('change', function(){
+    if (id === 'variante' && $(id).value === '__neu') { $(id).value = zustand.variante; return wahlOeffnen(); }
+    if (id === 'variante') zustand.variante = $(id).value; else sp.set('sprache', $(id).value); anzeigen(); });
 });
 $('lagerort').addEventListener('change', function(){ sp.set('lagerort', $('lagerort').value); });
 $('seite').addEventListener('change', function(){ sp.set('seite', $('seite').value.trim()); });
@@ -340,6 +356,7 @@ function anzeigen(){
   // Varianten
   var vs = $('variante'); vs.innerHTML = '';
   (k ? k.varianten : []).forEach(function(v){ var o = document.createElement('option'); o.textContent = v; vs.appendChild(o); });
+  if (k) { var plus = document.createElement('option'); plus.value = '__neu'; plus.textContent = '+ Variante ergänzen…'; vs.appendChild(plus); }
   if (k && k.varianten.indexOf(zustand.variante) < 0) zustand.variante = k.varianten[0] || '';
   vs.value = zustand.variante;
   var name = k ? ((spr === 'DE' && k.name_de) || k.name_en || k.name_de || '') : '';
@@ -467,6 +484,34 @@ function hilfeSuchen(){
 }
 $('hilfeKnopf').addEventListener('click', hilfeSuchen);
 $('hilfe').addEventListener('keydown', function(ev){ if (ev.key === 'Enter') { ev.preventDefault(); hilfeSuchen(); } });
+
+// ---------- Variante ergänzen (fehlt im Katalog, z. B. Reverse Holo bei älteren Sets) ----------
+var ALLE_VARIANTEN = ['Normal', 'Reverse Holo', 'Holo', 'Pokéball', 'Masterball', 'Energie', 'Cosmos Holo', '1st Edition', 'Promo'];
+function wahlOeffnen(){
+  var k = karteAktuell(); if (!k) return;
+  var liste = $('wahlListe'); liste.innerHTML = '';
+  $('wahlText').textContent = zustand.set + ' ' + k.nr + ': Nur wählen, wenn du die Karte in dieser Variante vor dir hast.';
+  ALLE_VARIANTEN.filter(function(v){ return k.varianten.indexOf(v) < 0; }).forEach(function(v){
+    var b = document.createElement('button'); b.textContent = v;
+    b.addEventListener('click', function(){ wahlSchliessen(); varianteAnlegen(k, v); });
+    liste.appendChild(b);
+  });
+  $('wahl').className = 'wahl an';
+}
+function wahlSchliessen(){ $('wahl').className = 'wahl'; }
+$('wahlAb').addEventListener('click', wahlSchliessen);
+$('wahl').addEventListener('click', function(ev){ if (ev.target.id === 'wahl') wahlSchliessen(); });
+function varianteAnlegen(k, va){
+  if (!window.confirm('„' + va + '“ für ' + zustand.set + ' ' + k.nr + ' im Katalog anlegen?')) return;
+  var kz = zustand.set, nr = k.nr;
+  zustand.laeuft = true; anzeigen();
+  api('variante_anlegen', { set: kz, nummer: nr, variante: va }).then(function(d){
+    if (d.setdaten) zustand.cache[kz] = d.setdaten;
+    if (zustand.set === kz && zustand.nummer === nr) zustand.variante = va;
+    meldung(d.text || 'Variante angelegt');
+  }).catch(function(e){ meldung(e.message, true); })
+    .then(function(){ zustand.laeuft = false; anzeigen(); });
+}
 
 // ---------- Speichern ----------
 function speichern(ziel){
