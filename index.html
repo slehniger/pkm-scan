@@ -68,6 +68,10 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
 .liste div small{color:var(--mt)}
 .liste div.akt{background:var(--bg)}
 .breit{grid-column:1/-1}
+.hilfe{display:flex;gap:8px}
+.hilfe input{flex:1}
+.hilfe button{font:inherit;font-size:16px;font-weight:700;border-radius:10px;border:2px solid var(--ak);background:var(--fl);color:var(--ak);padding:0 14px;min-height:46px}
+.feld.achtung input{border-color:var(--gb);outline:2px solid var(--gb);outline-offset:1px}
 .leiste{position:fixed;left:0;right:0;bottom:0;z-index:25;display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;
   padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--ln)}
 .leiste .aktion{font:inherit;font-size:17px;font-weight:700;padding:14px 6px;border-radius:14px;border:2px solid var(--ak);
@@ -124,6 +128,8 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
 </div>
 
 <div class="felder">
+  <div class="feld breit" id="hilfeFeld"><label for="hilfe">Nummer von der Karte</label>
+    <div class="hilfe"><input id="hilfe" autocomplete="off" autocapitalize="characters" enterkeyhint="search" placeholder="z. B. WHT 043 oder 043/086"><button id="hilfeKnopf">Suchen</button></div></div>
   <div class="feld"><label for="sprache">Sprache</label>
     <select id="sprache"><option>DE</option><option>EN</option><option>ES</option><option>FR</option><option>IT</option></select></div>
   <div class="feld"><label for="setFeld">Set</label>
@@ -176,7 +182,8 @@ var GERAET_NAME = (function(){
 })();
 var $ = function(id){ return document.getElementById(id); };
 var letztesFoto = '';
-var zustand = { sets: [], setVon: {}, lagerorte: [], cache: {}, set: '', nummer: '', variante: '', laeuft: false };
+var zustand = { kandidaten: [], nrWunsch: '', fehlschlag: false,
+   sets: [], setVon: {}, lagerorte: [], cache: {}, set: '', nummer: '', variante: '', laeuft: false };
 
 function meldung(t, fehler){
   var el = $('meldung'); el.textContent = t; el.className = 'meldung an' + (fehler ? ' fehler' : '');
@@ -241,12 +248,13 @@ function karteAktuell(){
 }
 
 auswahl($('setFeld'), $('setListe'), function(){
-  return zustand.sets.map(function(s){
+  var basis = zustand.kandidaten.length ? zustand.sets.filter(function(s){ return zustand.kandidaten.indexOf(s.kz) >= 0; }) : zustand.sets;
+  return basis.map(function(s){
     return { wert: s.kz, text: s.kz + '  ' + (s.name || ''), zusatz: [s.jahr, s.gesamt ? s.gesamt + ' Karten' : ''].filter(Boolean).join(', '),
       suche: (s.kz + ' ' + (s.name || '') + ' ' + (s.name_en || '')).toLowerCase(),
       vorne: function(q){ return s.kz.toLowerCase().indexOf(q) === 0; } };
   });
-}, function(kz){ setWaehlen(kz, ''); });
+}, function(kz){ zustand.kandidaten = []; setWaehlen(kz, ''); });
 
 auswahl($('nrFeld'), $('nrListe'), function(){
   var spr = $('sprache').value;
@@ -274,7 +282,14 @@ function setLaden(kz){
 }
 function setWaehlen(kz, nr){
   zustand.set = kz; zustand.nummer = nr || ''; zustand.variante = '';
-  setLaden(kz).then(function(){ anzeigen(); if (!nr) $('nrFeld').focus(); })
+  setLaden(kz).then(function(){
+    if (zustand.nrWunsch && zustand.set === kz) {
+      var w = nrNorm(zustand.nrWunsch), t = kartenVon(kz).filter(function(c){ return nrNorm(c.nr) === w; })[0];
+      zustand.nrWunsch = '';
+      if (t) { zustand.nummer = t.nr; anzeigen(); besitzAuffrischen(); return; }
+      meldung(kz + ' ' + w + ' ist nicht im Katalog – Nummer prüfen', true);
+    }
+    anzeigen(); if (!nr) $('nrFeld').focus(); })
     .catch(function(e){ meldung(e.message, true); anzeigen(); });
 }
 
@@ -327,6 +342,8 @@ function anzeigen(){
   $('nrFeld').value = k ? k.nr + '  ' + name : (zustand.nummer || '');
   var darf = !!(k && zustand.variante && !zustand.laeuft);
   $('vormerken').disabled = !darf; $('sammlung').disabled = !darf;
+  if (!zustand.set && zustand.kandidaten.length) { $('karteBox').hidden = true;
+    return urteil('gb', 'Set wählen', zustand.kandidaten.map(function(kz){ var s = zustand.setVon[kz] || {}; return kz + ' (' + (s.jahr || '?') + ')'; }).join(', ')); }
   if (!zustand.set) { $('karteBox').hidden = true; return urteil('', 'Bereit', 'Karte fotografieren oder unten auswählen'); }
   if (!k) { $('karteBox').hidden = true;
     return zustand.nummer ? urteil('gb', 'Nicht im Katalog', zustand.set + ' ' + zustand.nummer + ' gibt es nicht – Nummer prüfen')
@@ -357,6 +374,40 @@ function anzeigen(){
   if (e.status === 'vorgemerkt') return urteil('gb', 'Vorgemerkt', (e.anzahl > 1 ? e.anzahl + '× · ' : '') + spr + ' · ' + zustand.variante);
   urteil('rt', 'Hast du', (e.anzahl > 1 ? e.anzahl + '× · ' : '') + spr + ' · ' + zustand.variante + (wo ? ' · ' + wo : ''));
 }
+
+// ---------- Nummer von der Karte ----------
+function hilfeLesen(t){
+  t = String(t || '').trim().toUpperCase().replace(/\s*(\/|VON)\s*/g, '/');
+  var m = /^(?:([A-Z0-9][A-Z0-9.-]{1,7})\s+)?([A-Z]{0,3}\d{1,3}[A-Z]?)(?:\/([A-Z]{0,3})(\d{1,3}))?$/.exec(t);
+  if (!m) return null;
+  return { kz: m[1] || '', nr: m[2], gesamt: m[4] ? Number(m[4]) : 0, roh: t };
+}
+function hilfeAufloesen(h){
+  zustand.kandidaten = [];
+  if (h.kz) {
+    var s = zustand.sets.filter(function(x){ return x.kz.toUpperCase() === h.kz; })[0];
+    if (!s) return meldung('Set-Kürzel ' + h.kz + ' kenne ich nicht', true);
+    zustand.nrWunsch = h.nr; return setWaehlen(s.kz, '');
+  }
+  if (!h.gesamt) return meldung('Bitte mit Set-Kürzel („WHT 043“) oder mit Gesamtzahl („043/086“) eingeben', true);
+  var k = zustand.sets.filter(function(x){ return Number(x.gesamt) === h.gesamt; });
+  if (!k.length) return meldung('Kein Set mit ' + h.gesamt + ' gedruckten Karten gefunden – Kürzel dazuschreiben', true);
+  zustand.nrWunsch = h.nr;
+  if (k.length === 1) return setWaehlen(k[0].kz, '');
+  zustand.kandidaten = k.map(function(x){ return x.kz; });
+  zustand.set = ''; zustand.nummer = ''; anzeigen();
+  urteil('gb', 'Set wählen', k.length + ' Sets mit ' + h.gesamt + ' Karten: ' + k.map(function(x){ return x.kz + ' (' + (x.jahr || '?') + ')'; }).join(', '));
+  $('setFeld').focus();
+}
+function hilfeSuchen(){
+  var h = hilfeLesen($('hilfe').value);
+  if (!h) return meldung('Nicht verstanden. Beispiele: „WHT 043“, „043/086“, „TG12/TG30“', true);
+  $('hilfe').blur(); $('hilfeFeld').classList.remove('achtung');
+  if (zustand.fehlschlag && letztesFoto) return erkennen(letztesFoto, h.roh, h);
+  hilfeAufloesen(h);
+}
+$('hilfeKnopf').addEventListener('click', hilfeSuchen);
+$('hilfe').addEventListener('keydown', function(ev){ if (ev.key === 'Enter') { ev.preventDefault(); hilfeSuchen(); } });
 
 // ---------- Speichern ----------
 function speichern(ziel){
@@ -411,17 +462,27 @@ function bildVerkleinern(quelle, w, h){
   c.getContext('2d').drawImage(quelle, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.85);
 }
-function erkennen(dataUrl){
+function erkennen(dataUrl, hinweisNummer, hilfe){
   if (zustand.laeuft) return;
   zustand.laeuft = true; $('laden').className = 'laden an'; $('ausloeser').className = 'ausloeser laeuft'; letztesFoto = dataUrl;
-  api('erkennen', { bild: dataUrl.split(',')[1], sprache_vorher: $('sprache').value }).then(function(d){
+  zustand.kandidaten = []; zustand.nrWunsch = '';
+  if (!hinweisNummer) $('hilfe').value = '';
+  var ok = false;
+  api('erkennen', { bild: dataUrl.split(',')[1], sprache_vorher: $('sprache').value, hinweis_nummer: hinweisNummer || '' }).then(function(d){
     if (d.setdaten) zustand.cache[d.setdaten.set] = d.setdaten;
     var e = d.erkannt || {};
     if (e.sprache && ['DE', 'EN', 'ES', 'FR', 'IT'].indexOf(e.sprache) >= 0) $('sprache').value = e.sprache;
     zustand.set = e.set || ''; zustand.nummer = e.nummer || ''; zustand.variante = e.variante || '';
+    ok = !!(zustand.set && karteAktuell());
     if (e.hinweis) meldung(e.hinweis, true);
   }).catch(function(e){ meldung(e.message, true); })
-    .then(function(){ zustand.laeuft = false; $('laden').className = 'laden'; $('ausloeser').className = 'ausloeser'; anzeigen(); });
+    .then(function(){
+      zustand.laeuft = false; $('laden').className = 'laden'; $('ausloeser').className = 'ausloeser';
+      zustand.fehlschlag = !ok;
+      $('hilfeFeld').classList.toggle('achtung', !ok);
+      anzeigen();
+      if (!ok && hilfe) hilfeAufloesen(hilfe);   // auch mit Hinweis kein Treffer: selbst über die Nummer suchen
+    });
 }
 function ausloesen(){
   var v = $('vid');
