@@ -57,6 +57,9 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
 .wahl .box button.ab{text-align:center;color:var(--mt)}
 .karte .nm{font-weight:700;font-size:18px}
 .karte .kl{color:var(--mt);font-size:14px}
+.karte .preis{margin-top:4px;font-size:14px}
+.karte .preis b{font-size:16px}
+.karte .preis a{color:var(--ak)}
 .karte .dt{font-size:17px;font-weight:600;margin:2px 0}
 .karte .dt span{display:inline-block;padding:1px 7px;margin:2px 4px 2px 0;border-radius:6px;background:var(--bg);border:1px solid var(--ln)}
 .andere{margin-top:4px;font-size:14px}
@@ -123,6 +126,7 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
     <div class="nm" id="katName"></div>
     <div class="dt" id="katDetails"></div>
     <div class="kl" id="katSet"></div>
+    <div class="preis" id="preis"></div>
     <div class="andere" id="andere"></div>
     <div class="tipp" id="tipp">Bild antippen zum Vergleichen</div>
   </div>
@@ -157,7 +161,7 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
   <div class="feld"><label for="seite">Seite</label><input id="seite" inputmode="numeric" autocomplete="off"></div>
 </div>
 
-<div class="version">Seite v14</div>
+<div class="version">Seite v15</div>
 
 <div class="leiste">
   <button id="vormerken" class="aktion" disabled>Vormerken</button>
@@ -385,6 +389,19 @@ function anzeigen(){
   [SPRACHE[spr] || spr, zustand.variante || '–', zustand.set + ' ' + k.nr + (s.gesamt ? '/' + s.gesamt : '')].forEach(function(t){
     var x = document.createElement('span'); x.textContent = t; det.appendChild(x); });
   $('katSet').textContent = (s.name || '') + (s.jahr ? ' (' + s.jahr + ')' : '');
+  // v15: zuletzt importierter Cardmarket-Preis der gewählten Variante (aus Workflow 02, mit Datum)
+  var pr = (k.preise || {})[zustand.variante], pe = $('preis'); pe.innerHTML = '';
+  var euro = function(x){ return (x === null || x === undefined || x === '') ? '' : Number(x).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'; };
+  var datum = function(x){ var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(x || '')); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; };
+  if (pr && (pr.t || pr.l || pr.a)) {
+    var b = document.createElement('b'); b.textContent = 'Trend ' + (euro(pr.t) || '–'); pe.appendChild(b);
+    var rest = [pr.l ? 'ab ' + euro(pr.l) : '', pr.a ? 'Ø 30 Tage ' + euro(pr.a) : '', pr.d ? 'Stand ' + datum(pr.d) : ''].filter(Boolean).join(' · ');
+    pe.appendChild(document.createTextNode(' · ' + rest + ' '));
+  } else {
+    pe.appendChild(document.createTextNode(istPPSet(zustand.set) ? 'Kein eigener Preis (Prize Pack) ' : 'Noch kein Preis im Katalog '));
+  }
+  var cm = document.createElement('a'); cm.href = 'https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=' + encodeURIComponent(k.name_en || name);
+  cm.target = '_blank'; cm.rel = 'noopener'; cm.textContent = 'Cardmarket'; pe.appendChild(cm);
   var praefix = zustand.set + '|' + k.nr + '|';
   var eigene = exemplareVon(zustand.set).filter(function(e){ return e.s.indexOf(praefix) === 0; });
   var schl = praefix + zustand.variante + '|' + spr;
@@ -427,6 +444,7 @@ function nrPasst(kartenNr, wunsch){
   var w = /^([A-Z]*)[ -]?0*(\d+)([A-Z]?)$/.exec(String(wunsch || '').toUpperCase().trim());
   return !!(k && w && k[2] === w[2] && k[3] === w[3] && (!w[1] || w[1] === k[1]));
 }
+function istPPSet(kz){ return /^PP\d+$/.test(String(kz || '')); }
 function setNachKz(kz){ return zustand.sets.filter(function(x){ return x.kz.toUpperCase() === kz; })[0]; }
 function nameNorm(s){ return String(s || '').toLowerCase().replace(/pok[eé]mon/g, ' ').replace(/^\s*ex\s+/, '').replace(/[^a-z0-9äöüß]+/g, ' ').trim(); }
 function kandidatenZeigen(k, grund){
