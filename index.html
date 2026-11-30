@@ -24,9 +24,9 @@
 html,body{margin:0;background:var(--bg);color:var(--tx);
   font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
 body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-bottom,0px))}
-.kam{position:relative;background:var(--cam);aspect-ratio:3/4;max-height:44vh;width:100%;overflow:hidden;touch-action:manipulation}
+.kam{position:relative;background:var(--cam);height:34vh;min-height:220px;width:100%;overflow:hidden;touch-action:manipulation}
 .kam video,.kam img{width:100%;height:100%;object-fit:cover;display:block}
-.rahmen{position:absolute;left:50%;top:50%;width:62%;aspect-ratio:63/88;transform:translate(-50%,-50%);
+.rahmen{position:absolute;left:50%;top:50%;height:90%;aspect-ratio:63/88;transform:translate(-50%,-50%);
   border:3px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.28);pointer-events:none}
 .kam .hinweis{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#fff;font-size:14px;
   text-shadow:0 1px 3px rgba(0,0,0,.7);pointer-events:none}
@@ -55,12 +55,13 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
 .wahl .box p{margin:0 0 12px;color:var(--mt);font-size:14px}
 .wahl .box button{display:block;width:100%;font:inherit;font-size:17px;padding:13px;margin-top:8px;border-radius:12px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);text-align:left}
 .wahl .box button.ab{text-align:center;color:var(--mt)}
-.karte .nm{font-weight:700;font-size:18px}
+.karte .nm{font-weight:600;font-size:16px;color:var(--mt)}
 .karte .kl{color:var(--mt);font-size:14px}
 .karte .preis{margin-top:4px;font-size:14px}
 .karte .preis b{font-size:16px}
 .karte .preis a{color:var(--ak)}
-.karte .dt{font-size:17px;font-weight:600;margin:2px 0}
+.karte .dt{font-size:17px;font-weight:600;margin:4px 0 2px}
+.karte .dt span.nrchip{font-size:22px;font-weight:800;background:var(--ak);color:var(--akt);border-color:var(--ak)}
 .karte .dt span{display:inline-block;padding:1px 7px;margin:2px 4px 2px 0;border-radius:6px;background:var(--bg);border:1px solid var(--ln)}
 .andere{margin-top:4px;font-size:14px}
 .felder{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 16px}
@@ -161,7 +162,7 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
   <div class="feld"><label for="seite">Seite</label><input id="seite" inputmode="numeric" autocomplete="off"></div>
 </div>
 
-<div class="version">Seite v15</div>
+<div class="version">Seite v16</div>
 
 <div class="leiste">
   <button id="vormerken" class="aktion" disabled>Vormerken</button>
@@ -386,8 +387,9 @@ function anzeigen(){
   var s = zustand.setVon[zustand.set] || {};
   var SPRACHE = { DE: 'Deutsch', EN: 'Englisch', ES: 'Spanisch', FR: 'Französisch', IT: 'Italienisch' };
   var det = $('katDetails'); det.innerHTML = '';
-  [SPRACHE[spr] || spr, zustand.variante || '–', zustand.set + ' ' + k.nr + (s.gesamt ? '/' + s.gesamt : '')].forEach(function(t){
-    var x = document.createElement('span'); x.textContent = t; det.appendChild(x); });
+  // v16: gedruckte Nummer mit Kürzel zuerst und hervorgehoben, dann Sprache und Variante
+  [[zustand.set + ' ' + k.nr + (s.gesamt ? '/' + s.gesamt : ''), 'nrchip'], [SPRACHE[spr] || spr, ''], [zustand.variante || '–', '']].forEach(function(t){
+    var x = document.createElement('span'); x.textContent = t[0]; if (t[1]) x.className = t[1]; det.appendChild(x); });
   $('katSet').textContent = (s.name || '') + (s.jahr ? ' (' + s.jahr + ')' : '');
   // v15: zuletzt importierter Cardmarket-Preis der gewählten Variante (aus Workflow 02, mit Datum)
   var pr = (k.preise || {})[zustand.variante], pe = $('preis'); pe.innerHTML = '';
@@ -601,15 +603,18 @@ function bildVerkleinern(quelle, w, h){
   return c.toDataURL('image/jpeg', 0.85);
 }
 // v14: Kartenausschnitt (Rahmen) aus dem Kamerabild für „Foto als Katalogbild“
-function kartenAusschnitt(v){
+function kartenAusschnitt(v, rand, breite){
   try {
+    rand = rand || 0; breite = breite || 600;
     var kb = $('kam').getBoundingClientRect(), rb = $('rahmen').getBoundingClientRect();
     var s = Math.max(kb.width / v.videoWidth, kb.height / v.videoHeight);
     var ox = (v.videoWidth * s - kb.width) / 2, oy = (v.videoHeight * s - kb.height) / 2;
-    var sx = (rb.left - kb.left + ox) / s, sy = (rb.top - kb.top + oy) / s, sw = rb.width / s, sh = rb.height / s;
-    var c = document.createElement('canvas'); c.width = 600; c.height = 840;
-    c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, 600, 840);
-    return c.toDataURL('image/jpeg', 0.85);
+    var sw = rb.width / s * (1 + 2 * rand), sh = rb.height / s * (1 + 2 * rand);
+    var sx = (rb.left - kb.left + ox) / s - rb.width / s * rand, sy = (rb.top - kb.top + oy) / s - rb.height / s * rand;
+    sx = Math.max(0, sx); sy = Math.max(0, sy); sw = Math.min(sw, v.videoWidth - sx); sh = Math.min(sh, v.videoHeight - sy);
+    var c = document.createElement('canvas'); c.width = breite; c.height = Math.round(breite * sh / sw);
+    c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.88);
   } catch (e) { return ''; }
 }
 function fotoAlsKatalogbild(nachfragen){
@@ -645,7 +650,8 @@ function erkennen(dataUrl, hinweisNummer, hilfe){
 }
 function ausloesen(){
   var v = $('vid');
-  if (strom && v.videoWidth) { kartenFoto = kartenAusschnitt(v); erkennen(bildVerkleinern(v, v.videoWidth, v.videoHeight)); }
+  // v16: nur der Rahmenbereich zählt – für die Erkennung den Ausschnitt mit 10 % Rand in hoher Auflösung schicken
+  if (strom && v.videoWidth) { kartenFoto = kartenAusschnitt(v); var aus = kartenAusschnitt(v, 0.1, 1000); erkennen(aus || bildVerkleinern(v, v.videoWidth, v.videoHeight)); }
   else $('datei').click();
 }
 $('ausloeser').addEventListener('click', ausloesen);
