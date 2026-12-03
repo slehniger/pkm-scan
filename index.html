@@ -150,9 +150,9 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
 
 <div class="felder">
   <div class="feld breit" id="hilfeFeld"><label for="hilfe">Nummer von der Karte</label>
-    <div class="hilfe"><input id="hilfe" autocomplete="off" autocapitalize="characters" enterkeyhint="search" placeholder="z. B. DX 78, 78/107 oder EX Deoxys 78"><button id="hilfeKnopf">Suchen</button></div></div>
+    <div class="hilfe"><input id="hilfe" autocomplete="off" autocapitalize="characters" enterkeyhint="search" placeholder="z. B. DX 78, 78/107, EX Deoxys 78 oder SV2a 1"><button id="hilfeKnopf">Suchen</button></div></div>
   <div class="feld"><label for="sprache">Sprache</label>
-    <select id="sprache"><option>DE</option><option>EN</option><option>ES</option><option>FR</option><option>IT</option></select></div>
+    <select id="sprache"><optgroup label="West"><option>DE</option><option>EN</option><option>ES</option><option>FR</option><option>IT</option></optgroup><optgroup label="Asien"><option>JP</option><option>KR</option><option>ZH-T</option><option>ZH-S</option></optgroup></select></div>
   <div class="feld"><label for="setFeld">Set</label>
     <input id="setFeld" autocomplete="off" placeholder="Kürzel oder Name"><div class="liste" id="setListe"></div></div>
   <div class="feld"><label for="nrFeld">Nummer</label>
@@ -162,7 +162,7 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
   <div class="feld"><label for="seite">Seite</label><input id="seite" inputmode="numeric" autocomplete="off"></div>
 </div>
 
-<div class="version">Seite v16</div>
+<div class="version">Seite v17</div>
 
 <div class="leiste">
   <button id="vormerken" class="aktion" disabled>Vormerken</button>
@@ -256,9 +256,35 @@ function auswahl(feld, liste, eintraege, waehle){
 }
 
 function setText(kz){
-  var s = zustand.setVon[kz]; if (!s) return kz || '';
-  return kz + ' · ' + (s.name || '') + (s.jahr ? ' (' + s.jahr + ')' : '');
+  var s = zustand.setVon[kz]; if (!s) return kurzVon(kz);
+  return kurzVon(kz) + (s.base === 'A' ? ' (Asien)' : '') + ' · ' + (s.name || '') + (s.jahr ? ' (' + s.jahr + ')' : '');
 }
+// v17: zwei Bases – Asien-Sets heißen intern „A:SV2a“, angezeigt wird „SV2a“. Die Sprache bestimmt die Gruppe (West/Asien).
+var SPR_A = ['JP', 'KR', 'ZH-T', 'ZH-S'];
+var SPRACHE = { DE: 'Deutsch', EN: 'Englisch', ES: 'Spanisch', FR: 'Französisch', IT: 'Italienisch',
+  JP: 'Japanisch', KR: 'Koreanisch', 'ZH-T': 'Chinesisch (traditionell)', 'ZH-S': 'Chinesisch (vereinfacht)' };
+function istAsien(kz){ return String(kz || '').indexOf('A:') === 0; }
+function kurzVon(kz){ return istAsien(kz) ? String(kz).slice(2) : String(kz || ''); }
+function sprAsien(spr){ return SPR_A.indexOf(spr) >= 0; }
+function gruppeAsien(){ return sprAsien($('sprache').value); }
+function nameVon(k, spr){
+  if (!k) return ''; var n = k.namen || {};
+  if (istAsien(zustand.set)) return k.name_de || k.name_en || n[spr] || n.JP || n['ZH-T'] || n.KR || n['ZH-S'] || '';
+  return (spr === 'DE' && k.name_de) || k.name_en || k.name_de || '';
+}
+function bildVon(k, spr){
+  if (!k) return ''; var b = k.bilder || {};
+  return b[spr] || (spr === 'DE' && k.bild_de) || k.bild_en || k.bild_de || '';
+}
+// Sprache passend zum Set: West-Set → zuletzt benutzte West-Sprache, Asien-Set → zuletzt benutzte Asien-Sprache
+function spracheFuerSet(kz){
+  if (!kz) return;
+  var a = istAsien(kz), spr = $('sprache').value;
+  if (a === sprAsien(spr)) return;
+  $('sprache').value = a ? (sp.get('sprache_a') || 'JP') : (sp.get('sprache_w') || 'DE');
+  sp.set('sprache', $('sprache').value);
+}
+function spracheMerken(){ var spr = $('sprache').value; sp.set('sprache', spr); sp.set(sprAsien(spr) ? 'sprache_a' : 'sprache_w', spr); }
 function nrNorm(n){
   var m = /^([A-Z]*)0*(\d+)([A-Z]*)$/.exec(String(n || '').toUpperCase().replace(/\s/g, ''));
   return m ? m[1] + Number(m[2]) + m[3] : String(n || '').toUpperCase();
@@ -272,18 +298,23 @@ function karteAktuell(){
 
 auswahl($('setFeld'), $('setListe'), function(){
   var basis = zustand.kandidaten.length ? zustand.sets.filter(function(s){ return zustand.kandidaten.indexOf(s.kz) >= 0; }) : zustand.sets;
+  // v17: ohne Suchtext nur die Sets der Sprachgruppe (West bzw. Asien), mit Suchtext alle – eigene Gruppe zuerst
+  var ga = gruppeAsien(), q = $('setFeld').value.trim();
+  if (!zustand.kandidaten.length && !q) basis = basis.filter(function(s){ return (s.base === 'A') === ga; });
+  else basis = basis.filter(function(s){ return (s.base === 'A') === ga; }).concat(basis.filter(function(s){ return (s.base === 'A') !== ga; }));
   return basis.map(function(s){
-    return { wert: s.kz, text: s.kz + '  ' + (s.name || ''), zusatz: [s.jahr, s.gesamt ? s.gesamt + ' Karten' : ''].filter(Boolean).join(', '),
-      suche: (s.kz + ' ' + (s.name || '') + ' ' + (s.name_en || '')).toLowerCase(),
-      vorne: function(q){ return s.kz.toLowerCase().indexOf(q) === 0; } };
+    var kurz = s.kurz || kurzVon(s.kz);
+    return { wert: s.kz, text: kurz + '  ' + (s.name || ''), zusatz: [s.base === 'A' ? 'Asien' : '', s.jahr, s.gesamt ? s.gesamt + ' Karten' : ''].filter(Boolean).join(', '),
+      suche: (kurz + ' ' + (s.name || '') + ' ' + (s.name_en || '') + ' ' + (s.name_orig || '')).toLowerCase(),
+      vorne: function(q){ return kurz.toLowerCase().indexOf(q) === 0; } };
   });
-}, function(kz){ zustand.kandidaten = []; setWaehlen(kz, ''); });
+}, function(kz){ zustand.kandidaten = []; spracheFuerSet(kz); setWaehlen(kz, ''); });
 
 auswahl($('nrFeld'), $('nrListe'), function(){
   var spr = $('sprache').value;
   return kartenVon(zustand.set).map(function(k){
-    var name = (spr === 'DE' && k.name_de) || k.name_en || k.name_de || '';
-    return { wert: k.nr, text: k.nr + '  ' + name, suche: (k.nr + ' ' + nrNorm(k.nr) + ' ' + (k.name_de || '') + ' ' + (k.name_en || '')).toLowerCase(),
+    var name = nameVon(k, spr), n = k.namen || {};
+    return { wert: k.nr, text: k.nr + '  ' + name, suche: (k.nr + ' ' + nrNorm(k.nr) + ' ' + (k.name_de || '') + ' ' + (k.name_en || '') + ' ' + Object.keys(n).map(function(x){ return n[x]; }).join(' ')).toLowerCase(),
       vorne: function(q){ return nrNorm(k.nr).toLowerCase() === q || k.nr.toLowerCase() === q; } };
   });
 }, function(nr){ zustand.nummer = nr; zustand.variante = ''; anzeigen(); besitzAuffrischen(); });
@@ -310,7 +341,7 @@ function setWaehlen(kz, nr){
       var w = nrNorm(zustand.nrWunsch), t = kartenVon(kz).filter(function(c){ return nrPasst(c.nr, zustand.nrWunsch); })[0];
       zustand.nrWunsch = '';
       if (t) { zustand.nummer = t.nr; anzeigen(); besitzAuffrischen(); return; }
-      meldung(kz + ' ' + w + ' ist nicht im Katalog – Nummer prüfen', true);
+      meldung(kurzVon(kz) + ' ' + w + ' ist nicht im Katalog – Nummer prüfen', true);
     }
     anzeigen(); if (!nr) $('nrFeld').focus(); })
     .catch(function(e){ meldung(e.message, true); anzeigen(); });
@@ -319,7 +350,16 @@ function setWaehlen(kz, nr){
 ['sprache', 'variante'].forEach(function(id){
   $(id).addEventListener('change', function(){
     if (id === 'variante' && $(id).value === '__neu') { $(id).value = zustand.variante; return wahlOeffnen(); }
-    if (id === 'variante') zustand.variante = $(id).value; else sp.set('sprache', $(id).value); anzeigen(); });
+    if (id === 'variante') zustand.variante = $(id).value;
+    else {
+      spracheMerken();
+      // v17: Sprache aus der anderen Gruppe (z. B. JP bei einem West-Set) → Set passt nicht mehr, neu wählen
+      if (zustand.set && istAsien(zustand.set) !== gruppeAsien()) {
+        zustand.set = ''; zustand.nummer = ''; zustand.variante = ''; zustand.kandidaten = [];
+        meldung(gruppeAsien() ? 'Asiatische Sprache – bitte ein Asien-Set wählen' : 'West-Sprache – bitte ein West-Set wählen');
+      }
+    }
+    anzeigen(); });
 });
 $('lagerort').addEventListener('change', function(){ sp.set('lagerort', $('lagerort').value); });
 $('seite').addEventListener('change', function(){ sp.set('seite', $('seite').value.trim()); });
@@ -345,7 +385,7 @@ $('katBild').addEventListener('click', function(){
   $('vergleich').className = 'vergleich an';
 });
 $('vergleich').addEventListener('click', function(){ $('vergleich').className = 'vergleich'; });
-$('tipp').addEventListener('click', function(){ var k = karteAktuell(); if (k && !k.bild_de && !k.bild_en) fotoAlsKatalogbild(true); });
+$('tipp').addEventListener('click', function(){ var k = karteAktuell(); if (k && !bildVon(k, $('sprache').value)) fotoAlsKatalogbild(true); });
 
 // ---------- Anzeige ----------
 function urteil(klasse, gross, klein){
@@ -365,19 +405,19 @@ function anzeigen(){
   if (k) { var plus = document.createElement('option'); plus.value = '__neu'; plus.textContent = '+ Variante ergänzen…'; vs.appendChild(plus); }
   if (k && k.varianten.indexOf(zustand.variante) < 0) zustand.variante = k.varianten[0] || '';
   vs.value = zustand.variante;
-  var name = k ? ((spr === 'DE' && k.name_de) || k.name_en || k.name_de || '') : '';
+  var name = nameVon(k, spr);
   $('nrFeld').value = k ? k.nr + '  ' + name : (zustand.nummer || '');
   var darf = !!(k && zustand.variante && !zustand.laeuft);
   $('vormerken').disabled = !darf; $('sammlung').disabled = !darf;
   if (!zustand.set && zustand.kandidaten.length) { $('karteBox').hidden = true;
-    return urteil('gb', 'Set wählen', zustand.kandidaten.map(function(kz){ var s = zustand.setVon[kz] || {}; return kz + ' (' + (s.jahr || '?') + ')'; }).join(', ')); }
+    return urteil('gb', 'Set wählen', zustand.kandidaten.map(function(kz){ var s = zustand.setVon[kz] || {}; return kurzVon(kz) + ' (' + (s.jahr || '?') + ')'; }).join(', ')); }
   if (!zustand.set) { $('karteBox').hidden = true; return urteil('', 'Bereit', 'Karte fotografieren oder unten auswählen'); }
   if (!k) { $('karteBox').hidden = true;
-    return zustand.nummer ? urteil('gb', 'Nicht im Katalog', zustand.set + ' ' + zustand.nummer + ' gibt es nicht – Nummer prüfen')
+    return zustand.nummer ? urteil('gb', 'Nicht im Katalog', kurzVon(zustand.set) + ' ' + zustand.nummer + ' gibt es nicht – Nummer prüfen')
                           : urteil('', 'Nummer wählen', setText(zustand.set)); }
   // Karte
   $('karteBox').hidden = false;
-  var bild = (spr === 'DE' && k.bild_de) || k.bild_en || k.bild_de || '';
+  var bild = bildVon(k, spr);
   bildSetzen(bild);
   $('katBild').hidden = !bild;
   var fotoDa = !bild && kartenFoto && fotoFuer === zustand.set + '|' + k.nr;
@@ -385,12 +425,11 @@ function anzeigen(){
   $('tipp').style.textDecoration = fotoDa ? 'underline' : 'none';
   $('katName').textContent = name || '–';
   var s = zustand.setVon[zustand.set] || {};
-  var SPRACHE = { DE: 'Deutsch', EN: 'Englisch', ES: 'Spanisch', FR: 'Französisch', IT: 'Italienisch' };
   var det = $('katDetails'); det.innerHTML = '';
   // v16: gedruckte Nummer mit Kürzel zuerst und hervorgehoben, dann Sprache und Variante
-  [[zustand.set + ' ' + k.nr + (s.gesamt ? '/' + s.gesamt : ''), 'nrchip'], [SPRACHE[spr] || spr, ''], [zustand.variante || '–', '']].forEach(function(t){
+  [[kurzVon(zustand.set) + ' ' + k.nr + (s.gesamt ? '/' + s.gesamt : ''), 'nrchip'], [SPRACHE[spr] || spr, ''], [zustand.variante || '–', '']].forEach(function(t){
     var x = document.createElement('span'); x.textContent = t[0]; if (t[1]) x.className = t[1]; det.appendChild(x); });
-  $('katSet').textContent = (s.name || '') + (s.jahr ? ' (' + s.jahr + ')' : '');
+  $('katSet').textContent = (s.name || '') + (s.name_orig && s.name_orig !== s.name ? ' · ' + s.name_orig : '') + (s.jahr ? ' (' + s.jahr + ')' : '');
   // v15: zuletzt importierter Cardmarket-Preis der gewählten Variante (aus Workflow 02, mit Datum)
   var pr = (k.preise || {})[zustand.variante], pe = $('preis'); pe.innerHTML = '';
   var euro = function(x){ return (x === null || x === undefined || x === '') ? '' : Number(x).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'; };
@@ -424,12 +463,12 @@ function hilfeLesen(t){
   // Prize Pack: „PP MEG 3“, „PP MEG-003“, „PP SWSH 149“
   var pp = /^PP ?(\d{1,2})? ?([A-Z]{2,5})[ -]?([A-Z]{0,3}\d{1,3}[A-Z]?)(?:\/\d{1,3})?$/.exec(t);
   if (pp) return { pp: true, serie: pp[1] ? 'PP' + Number(pp[1]) : '', code: pp[2], nr: pp[3], roh: t };
-  var m = /^(?:([A-Z0-9][A-Z0-9.-]{1,7})\s+)?([A-Z]{0,3}\d{1,3}[A-Z]?)(?:\/([A-Z]{0,3})(\d{1,3}))?$/.exec(t);
+  var m = /^(?:([A-Z0-9][A-Z0-9.+-]{1,7})\s+)?([A-Z]{0,3}\d{1,3}[A-Z]?)(?:\/([A-Z]{0,3})(\d{1,3}))?$/.exec(t);
   if (m) {
     var h = { kz: m[1] || '', nr: m[2], gesamt: m[4] ? Number(m[4]) : 0, name: '', roh: t };
     // „DX78“ ohne Leerzeichen: Buchstaben vorne sind ein bekanntes Set-Kürzel
     var p = /^([A-Z]{1,3})(\d{1,3}[A-Z]?)$/.exec(h.nr);
-    if (!h.kz && !h.gesamt && p && zustand.setVon[p[1]]) { h.kz = p[1]; h.nr = p[2]; }
+    if (!h.kz && !h.gesamt && p && setNachKz(p[1])) { h.kz = p[1]; h.nr = p[2]; }
     // Kürzel, das es nicht gibt, aber ein Set-Name ist (z. B. „DEOXYS 78“)
     if (h.kz && !setNachKz(h.kz)) { h.name = h.kz; h.kz = ''; }
     return h;
@@ -447,12 +486,18 @@ function nrPasst(kartenNr, wunsch){
   return !!(k && w && k[2] === w[2] && k[3] === w[3] && (!w[1] || w[1] === k[1]));
 }
 function istPPSet(kz){ return /^PP\d+$/.test(String(kz || '')); }
-function setNachKz(kz){ return zustand.sets.filter(function(x){ return x.kz.toUpperCase() === kz; })[0]; }
+// v17: Kürzel ohne „A:“ vergleichen; gibt es das Kürzel in West und Asien, gewinnt die Gruppe der gewählten Sprache
+function setNachKz(kz){
+  var t = zustand.sets.filter(function(x){ return (x.kurz || kurzVon(x.kz)).toUpperCase() === kz; });
+  var ga = gruppeAsien();
+  return t.filter(function(x){ return (x.base === 'A') === ga; })[0] || t[0];
+}
+function gruppeZuerst(k){ var ga = gruppeAsien(), e = k.filter(function(x){ return (x.base === 'A') === ga; }); return e.length ? e : k; }
 function nameNorm(s){ return String(s || '').toLowerCase().replace(/pok[eé]mon/g, ' ').replace(/^\s*ex\s+/, '').replace(/[^a-z0-9äöüß]+/g, ' ').trim(); }
 function kandidatenZeigen(k, grund){
   zustand.kandidaten = k.map(function(x){ return x.kz; });
   zustand.set = ''; zustand.nummer = ''; anzeigen();
-  urteil('gb', 'Set wählen', grund + ': ' + k.map(function(x){ return x.kz + ' (' + (x.jahr || '?') + ')'; }).join(', '));
+  urteil('gb', 'Set wählen', grund + ': ' + k.map(function(x){ return (x.kurz || kurzVon(x.kz)) + (x.base === 'A' ? ' Asien' : '') + ' (' + (x.jahr || '?') + ')'; }).join(', '));
   $('setFeld').focus();
 }
 function hilfeAufloesen(h){
@@ -474,17 +519,17 @@ function hilfeAufloesen(h){
   if (h.kz) {
     var s = setNachKz(h.kz);
     if (!s) return meldung('Set-Kürzel ' + h.kz + ' kenne ich nicht', true);
-    zustand.nrWunsch = h.nr; return setWaehlen(s.kz, '');
+    zustand.nrWunsch = h.nr; spracheFuerSet(s.kz); return setWaehlen(s.kz, '');
   }
   var k;
   if (h.name) {
     var q = nameNorm(h.name);
-    k = zustand.sets.filter(function(x){ var a = nameNorm(x.name), b = nameNorm(x.name_en); return a === q || b === q; });
-    if (!k.length) k = zustand.sets.filter(function(x){ return nameNorm(x.name).indexOf(q) >= 0 || nameNorm(x.name_en).indexOf(q) >= 0; });
+    k = gruppeZuerst(zustand.sets.filter(function(x){ var a = nameNorm(x.name), b = nameNorm(x.name_en); return a === q || b === q; }));
+    if (!k.length) k = gruppeZuerst(zustand.sets.filter(function(x){ return nameNorm(x.name).indexOf(q) >= 0 || nameNorm(x.name_en).indexOf(q) >= 0; }));
     if (h.gesamt && k.length > 1) { var kg = k.filter(function(x){ return Number(x.gesamt) === h.gesamt; }); if (kg.length) k = kg; }
     if (!k.length) return meldung('Kein Set mit dem Namen „' + h.name + '“ gefunden – Kürzel verwenden oder im Set-Feld suchen', true);
     zustand.nrWunsch = h.nr;
-    if (k.length === 1) return setWaehlen(k[0].kz, '');
+    if (k.length === 1) { spracheFuerSet(k[0].kz); return setWaehlen(k[0].kz, ''); }
     return kandidatenZeigen(k, k.length + ' Sets passen zu „' + h.name + '“');
   }
   if (!h.gesamt) {
@@ -492,10 +537,10 @@ function hilfeAufloesen(h){
     if (zustand.set) { zustand.nrWunsch = h.nr; return setWaehlen(zustand.set, ''); }
     return meldung('Bitte mit Set („DX 78“, „EX Deoxys 78“) oder Gesamtzahl („78/107“) eingeben', true);
   }
-  k = zustand.sets.filter(function(x){ return Number(x.gesamt) === h.gesamt; });
+  k = gruppeZuerst(zustand.sets.filter(function(x){ return Number(x.gesamt) === h.gesamt; }));
   if (!k.length) return meldung('Kein Set mit ' + h.gesamt + ' gedruckten Karten gefunden – Kürzel dazuschreiben', true);
   zustand.nrWunsch = h.nr;
-  if (k.length === 1) return setWaehlen(k[0].kz, '');
+  if (k.length === 1) { spracheFuerSet(k[0].kz); return setWaehlen(k[0].kz, ''); }
   kandidatenZeigen(k, k.length + ' Sets mit ' + h.gesamt + ' Karten');
 }
 function hilfeSuchen(){
@@ -513,7 +558,7 @@ var ALLE_VARIANTEN = ['Normal', 'Reverse Holo', 'Holo', 'Pokéball', 'Masterball
 function wahlOeffnen(){
   var k = karteAktuell(); if (!k) return;
   var liste = $('wahlListe'); liste.innerHTML = '';
-  $('wahlText').textContent = zustand.set + ' ' + k.nr + ': Nur wählen, wenn du die Karte in dieser Variante vor dir hast.';
+  $('wahlText').textContent = kurzVon(zustand.set) + ' ' + k.nr + ': Nur wählen, wenn du die Karte in dieser Variante vor dir hast.';
   ALLE_VARIANTEN.filter(function(v){ return k.varianten.indexOf(v) < 0; }).forEach(function(v){
     var b = document.createElement('button'); b.textContent = v;
     b.addEventListener('click', function(){ wahlSchliessen(); varianteAnlegen(k, v); });
@@ -525,7 +570,7 @@ function wahlSchliessen(){ $('wahl').className = 'wahl'; }
 $('wahlAb').addEventListener('click', wahlSchliessen);
 $('wahl').addEventListener('click', function(ev){ if (ev.target.id === 'wahl') wahlSchliessen(); });
 function varianteAnlegen(k, va){
-  if (!window.confirm('„' + va + '“ für ' + zustand.set + ' ' + k.nr + ' im Katalog anlegen?')) return;
+  if (!window.confirm('„' + va + '“ für ' + kurzVon(zustand.set) + ' ' + k.nr + (istAsien(zustand.set) ? ' (Asien)' : '') + ' im Katalog anlegen?')) return;
   var kz = zustand.set, nr = k.nr;
   zustand.laeuft = true; anzeigen();
   api('variante_anlegen', { set: kz, nummer: nr, variante: va }).then(function(d){
@@ -558,7 +603,7 @@ function speichern(ziel){
     meldung(d.text || 'Gespeichert', !!d.konflikt);
     // v14: Karte ohne Katalogbild → nach Rückfrage das Scan-Foto übernehmen
     var kk = karteAktuell();
-    if (!d.konflikt && kk && !kk.bild_de && !kk.bild_en) setTimeout(function(){ fotoAlsKatalogbild(true); }, 300);
+    if (!d.konflikt && kk && !bildVon(kk, spr)) setTimeout(function(){ fotoAlsKatalogbild(true); }, 300);
   }).catch(function(e){ meldung(e.message, true); })
     .then(function(){ zustand.laeuft = false; anzeigen(); });
 }
@@ -634,7 +679,7 @@ function erkennen(dataUrl, hinweisNummer, hilfe){
   api('erkennen', { bild: dataUrl.split(',')[1], sprache_vorher: $('sprache').value, hinweis_nummer: hinweisNummer || '' }).then(function(d){
     if (d.setdaten) zustand.cache[d.setdaten.set] = d.setdaten;
     var e = d.erkannt || {};
-    if (e.sprache && ['DE', 'EN', 'ES', 'FR', 'IT'].indexOf(e.sprache) >= 0) $('sprache').value = e.sprache;
+    if (e.sprache && SPRACHE[e.sprache]) { $('sprache').value = e.sprache; spracheMerken(); }
     zustand.set = e.set || ''; zustand.nummer = e.nummer || ''; zustand.variante = e.variante || '';
     fotoFuer = zustand.set + '|' + zustand.nummer;
     ok = !!(zustand.set && karteAktuell());
@@ -668,12 +713,13 @@ $('datei').addEventListener('change', function(){
 });
 
 // ---------- Start ----------
-$('sprache').value = sp.get('sprache') || 'DE';
+$('sprache').value = SPRACHE[sp.get('sprache')] ? sp.get('sprache') : 'DE';
 $('seite').value = sp.get('seite') || '';
 if (!SCHLUESSEL) { urteil('rt', 'Kein Zugang', 'Link mit #k=SCHLÜSSEL am Ende öffnen'); return; }
 kameraStarten().catch(function(e){ ersatzZeigen('Live-Vorschau nicht möglich (' + (e && e.name ? e.name : e.message) + '). Foto über die Kamera-App aufnehmen.'); });
 api('start').then(function(d){
-  zustand.sets = d.sets || []; d.sets.forEach(function(s){ zustand.setVon[s.kz] = s; });
+  zustand.sets = d.sets || []; zustand.sets.forEach(function(s){ zustand.setVon[s.kz] = s; });
+  if (d.asien_fehler) meldung(d.asien_fehler, true);
   zustand.lagerorte = d.lagerorte || [];
   var lo = $('lagerort');
   zustand.lagerorte.forEach(function(l){ var o = document.createElement('option'); o.value = l.id; o.textContent = l.name; lo.appendChild(o); });
