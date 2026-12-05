@@ -56,6 +56,9 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
 .wahl .box button{display:block;width:100%;font:inherit;font-size:17px;padding:13px;margin-top:8px;border-radius:12px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);text-align:left}
 .wahl .box button.ab{text-align:center;color:var(--mt)}
 .wahl .box button.ja{text-align:center;font-weight:700;background:var(--ak);color:var(--akt);border-color:var(--ak)}
+.wahl .box img{display:block;max-height:30vh;max-width:60%;margin:0 auto 12px;border-radius:8px;background:var(--ln)}
+.feld label.schalter{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--tx);min-height:46px;cursor:pointer}
+.feld label.schalter input{width:24px;height:24px;min-height:0;padding:0;margin:0;flex:none;-webkit-appearance:checkbox;appearance:auto;accent-color:var(--ak)}
 .neustart{position:absolute;top:10px;left:10px;border:0;border-radius:20px;padding:8px 12px;background:rgba(0,0,0,.45);color:#fff;font-size:14px}
 .karte .nm{font-weight:600;font-size:16px;color:var(--mt)}
 .karte .kl{color:var(--mt);font-size:14px}
@@ -140,6 +143,7 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
 <div class="wahl" id="frage"><div class="box">
   <b id="frageTitel"></b>
   <p id="frageText"></p>
+  <img id="frageBild" alt="Dein Foto" hidden>
   <button class="ja" id="frageJa">Ja</button>
   <button class="ab" id="frageNein">Abbrechen</button>
 </div></div>
@@ -170,9 +174,10 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
   <div class="feld"><label for="variante">Variante</label><select id="variante"></select></div>
   <div class="feld"><label for="lagerort">Lagerort</label><select id="lagerort"><option value="">ohne</option></select></div>
   <div class="feld"><label for="seite">Seite</label><input id="seite" name="pkm-seite" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false"></div>
+  <div class="feld breit"><label class="schalter" for="bildErsetzen"><input type="checkbox" id="bildErsetzen"> Katalogbild beim Speichern durch mein Foto ersetzen</label></div>
 </div>
 
-<div class="version">Seite v18</div>
+<div class="version">Seite v19</div>
 
 <div class="leiste">
   <button id="vormerken" class="aktion" disabled>Vormerken</button>
@@ -214,7 +219,8 @@ var GERAET_NAME = (function(){
   return g + ' · ' + b + hb;
 })();
 var $ = function(id){ return document.getElementById(id); };
-var letztesFoto = '', kartenFoto = '', fotoFuer = '';
+// v19: kartenFoto = Kartenausschnitt des letzten Scans; fotoOffen = nach dem nächsten Speichern einmal anbieten (auch wenn die Karte danach von Hand korrigiert wurde)
+var letztesFoto = '', kartenFoto = '', fotoOffen = false;
 var zustand = { kandidaten: [], nrWunsch: '', fehlschlag: false,
    sets: [], setVon: {}, lagerorte: [], cache: {}, set: '', nummer: '', variante: '', laeuft: false };
 
@@ -285,6 +291,12 @@ function nameVon(k, spr){
 function bildVon(k, spr){
   if (!k) return ''; var b = k.bilder || {};
   return b[spr] || (spr === 'DE' && k.bild_de) || k.bild_en || k.bild_de || '';
+}
+// v19: eigenes Katalogbild in der Sprache? Ersatzbilder (z. B. ES←EN) zählen nicht. Ältere n8n-Fassung ohne „eigen“: wie bisher irgendein Bild.
+function eigenesBild(k, spr){
+  if (!k) return false;
+  if (k.eigen) return !!k.eigen[spr];
+  return !!bildVon(k, spr);
 }
 // Sprache passend zum Set: West-Set → zuletzt benutzte West-Sprache, Asien-Set → zuletzt benutzte Asien-Sprache
 function spracheFuerSet(kz){
@@ -395,7 +407,7 @@ $('katBild').addEventListener('click', function(){
   $('vergleich').className = 'vergleich an';
 });
 $('vergleich').addEventListener('click', function(){ $('vergleich').className = 'vergleich'; });
-$('tipp').addEventListener('click', function(){ var k = karteAktuell(); if (k && !bildVon(k, $('sprache').value)) fotoAlsKatalogbild(true); });
+$('tipp').addEventListener('click', function(){ var k = karteAktuell(); if (k && kartenFoto && !eigenesBild(k, $('sprache').value)) fotoAlsKatalogbild('tipp'); });
 
 // ---------- Anzeige ----------
 function urteil(klasse, gross, klein){
@@ -430,8 +442,11 @@ function anzeigen(){
   var bild = bildVon(k, spr);
   bildSetzen(bild);
   $('katBild').hidden = !bild;
-  var fotoDa = !bild && kartenFoto && fotoFuer === zustand.set + '|' + k.nr;
-  $('tipp').textContent = bild ? 'Bild antippen zum Vergleichen' : (fotoDa ? 'Noch kein Katalogbild – hier tippen, um dein Foto zu übernehmen' : 'Noch kein Katalogbild in Seatable');
+  // v19: auch Ersatzbilder (z. B. englisches Bild bei einer spanischen Karte) kennzeichnen und das Foto anbieten
+  var eigen = eigenesBild(k, spr), fotoDa = !eigen && !!kartenFoto;
+  $('tipp').textContent = !bild ? (fotoDa ? 'Noch kein Katalogbild – hier tippen, um dein Foto zu übernehmen' : 'Noch kein Katalogbild in Seatable')
+    : !eigen ? (fotoDa ? 'Nur Ersatzbild – hier tippen, um dein Foto für ' + spr + ' zu übernehmen' : 'Nur Ersatzbild – noch kein eigenes Bild für ' + spr)
+    : 'Bild antippen zum Vergleichen';
   $('tipp').style.textDecoration = fotoDa ? 'underline' : 'none';
   $('katName').textContent = name || '–';
   var s = zustand.setVon[zustand.set] || {};
@@ -579,10 +594,11 @@ function wahlOeffnen(){
 function wahlSchliessen(){ $('wahl').className = 'wahl'; }
 // v18: Rückfrage im Seitenfenster; liefert ein Promise mit true (Ja) oder false (Abbrechen)
 var frageAntwort = null;
-function frage(titel, text, ja){
+function frage(titel, text, ja, bild){
   if (frageAntwort) frageZu(false);
   return new Promise(function(res){
     $('frageTitel').textContent = titel; $('frageText').textContent = text || ''; $('frageJa').textContent = ja || 'Ja';
+    var fb = $('frageBild'); if (bild) { fb.src = bild; fb.hidden = false; } else { fb.removeAttribute('src'); fb.hidden = true; }   // v19: Foto in der Rückfrage zeigen
     frageAntwort = res; $('frage').className = 'wahl an';
   });
 }
@@ -634,8 +650,11 @@ function speichern(ziel){
       cacheErsetzen(kz, k.nr, d.exemplare);
       meldung(d.text || 'Gespeichert', !!d.konflikt);
       // v14: Karte ohne Katalogbild → nach Rückfrage das Scan-Foto übernehmen
-      var kk = karteAktuell();
-      if (!d.konflikt && kk && !bildVon(kk, spr)) setTimeout(function(){ fotoAlsKatalogbild(true); }, 300);
+      // v19: auch bei Ersatzbild (kein eigenes Bild in der Sprache); Schalter „Katalogbild ersetzen“ → vorhandenes Bild ersetzen
+      var kk = karteAktuell(), ersetzen = $('bildErsetzen').checked;
+      if (!d.konflikt && kk && ersetzen && !kartenFoto) meldung('Bild ersetzen: kein Foto vorhanden – Karte zuerst mit der Kamera scannen', true);
+      else if (!d.konflikt && kk && kartenFoto && (ersetzen || (fotoOffen && !eigenesBild(kk, spr))))
+        setTimeout(function(){ fotoAlsKatalogbild(ersetzen ? 'ersetzen' : 'fehlt'); }, 300);
     }).catch(function(e){ meldung(e.message, true); })
       .then(function(){ zustand.laeuft = false; anzeigen(); });
   });
@@ -719,29 +738,37 @@ function kartenAusschnitt(v, rand, breite){
     return c.toDataURL('image/jpeg', 0.88);
   } catch (e) { return ''; }
 }
-function fotoAlsKatalogbild(nachfragen){
-  var k = karteAktuell(); if (!k || !kartenFoto || fotoFuer !== zustand.set + '|' + k.nr) return;
-  var kz = zustand.set, daten = { set: kz, nummer: k.nr, variante: zustand.variante, sprache: $('sprache').value, bild: kartenFoto.split(',')[1] };
-  (nachfragen ? frage('Kein Katalogbild', 'Für diese Karte gibt es noch kein Katalogbild. Dein Foto als Katalogbild übernehmen?', 'Foto übernehmen') : Promise.resolve(true))
-    .then(function(ok){
-      if (!ok) return;
-      api('fotobild', daten)
-        .then(function(d){ if (d.setdaten) zustand.cache[kz] = d.setdaten; meldung(d.text || 'Foto übernommen'); anzeigen(); })
-        .catch(function(e){ meldung(e.message, true); });
-    });
+// v19: modus 'fehlt' (nach dem Speichern, kein eigenes Bild), 'tipp' (Hinweis unter dem Bild angetippt), 'ersetzen' (Schalter gesetzt)
+function fotoAlsKatalogbild(modus){
+  var k = karteAktuell(); if (!k || !kartenFoto) return;
+  var spr = $('sprache').value, kz = zustand.set, ersetzen = modus === 'ersetzen', foto = kartenFoto;
+  var daten = { set: kz, nummer: k.nr, variante: zustand.variante, sprache: spr, bild: foto.split(',')[1], ersetzen: ersetzen };
+  var wo = kurzVon(kz) + ' ' + k.nr + ' · ' + (SPRACHE[spr] || spr);
+  var titel = ersetzen ? 'Katalogbild ersetzen?' : (bildVon(k, spr) ? 'Kein eigenes Katalogbild' : 'Kein Katalogbild');
+  var text = ersetzen ? wo + ': Das vorhandene Katalogbild wird durch dein Foto ersetzt.'
+    : bildVon(k, spr) ? wo + ': Angezeigt wird nur ein Ersatzbild. Dein Foto als Katalogbild übernehmen?'
+    : wo + ': Für diese Karte gibt es noch kein Katalogbild. Dein Foto als Katalogbild übernehmen?';
+  fotoOffen = false;   // nach dem Speichern nur einmal fragen
+  frage(titel, text, ersetzen ? 'Bild ersetzen' : 'Foto übernehmen', foto).then(function(ok){
+    if (ersetzen) $('bildErsetzen').checked = false;
+    if (!ok) return;
+    api('fotobild', daten)
+      .then(function(d){ if (d.setdaten) zustand.cache[kz] = d.setdaten; meldung(d.text || 'Foto übernommen'); anzeigen(); })
+      .catch(function(e){ meldung(e.message, true); });
+  });
 }
 function erkennen(dataUrl, hinweisNummer, hilfe){
   if (zustand.laeuft) return;
   zustand.laeuft = true; $('laden').className = 'laden an'; $('ausloeser').className = 'ausloeser laeuft'; letztesFoto = dataUrl;
   zustand.kandidaten = []; zustand.nrWunsch = '';
   if (!hinweisNummer) $('hilfe').value = '';
+  fotoOffen = !!kartenFoto;   // v19: Foto dieses Scans nach dem nächsten Speichern anbieten
   var ok = false;
   api('erkennen', { bild: dataUrl.split(',')[1], sprache_vorher: $('sprache').value, hinweis_nummer: hinweisNummer || '' }).then(function(d){
     if (d.setdaten) zustand.cache[d.setdaten.set] = d.setdaten;
     var e = d.erkannt || {};
     if (e.sprache && SPRACHE[e.sprache]) { $('sprache').value = e.sprache; spracheMerken(); }
     zustand.set = e.set || ''; zustand.nummer = e.nummer || ''; zustand.variante = e.variante || '';
-    fotoFuer = zustand.set + '|' + zustand.nummer;
     ok = !!(zustand.set && karteAktuell());
     if (e.hinweis) meldung(e.hinweis, true);
   }).catch(function(e){ meldung(e.message, true); })
