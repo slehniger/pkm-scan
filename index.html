@@ -55,6 +55,8 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
 .wahl .box p{margin:0 0 12px;color:var(--mt);font-size:14px}
 .wahl .box button{display:block;width:100%;font:inherit;font-size:17px;padding:13px;margin-top:8px;border-radius:12px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);text-align:left}
 .wahl .box button.ab{text-align:center;color:var(--mt)}
+.wahl .box button.ja{text-align:center;font-weight:700;background:var(--ak);color:var(--akt);border-color:var(--ak)}
+.neustart{position:absolute;top:10px;left:10px;border:0;border-radius:20px;padding:8px 12px;background:rgba(0,0,0,.45);color:#fff;font-size:14px}
 .karte .nm{font-weight:600;font-size:16px;color:var(--mt)}
 .karte .kl{color:var(--mt);font-size:14px}
 .karte .preis{margin-top:4px;font-size:14px}
@@ -111,6 +113,7 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
   <div class="rahmen" id="rahmen"></div>
   <div class="hinweis" id="kamHinweis">Karte in den Rahmen halten, unten auslösen</div>
   <button class="licht" id="licht" hidden>Licht</button>
+  <button class="neustart" id="neustart" hidden>Kamera neu</button>
   <div class="knopfkam" id="ersatz" hidden>
     <button id="fotoKnopf">Foto aufnehmen</button>
     <span id="ersatzText" style="font-size:14px;opacity:.85;padding:0 20px;text-align:center"></span>
@@ -133,6 +136,13 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
   </div>
 </div>
 
+<!-- v18: eigene Rückfrage statt window.confirm (das System-Fenster hält auf dem iPhone die Kamera an) -->
+<div class="wahl" id="frage"><div class="box">
+  <b id="frageTitel"></b>
+  <p id="frageText"></p>
+  <button class="ja" id="frageJa">Ja</button>
+  <button class="ab" id="frageNein">Abbrechen</button>
+</div></div>
 <div class="wahl" id="wahl"><div class="box">
   <b>Variante ergänzen</b>
   <p id="wahlText">Nur wählen, wenn du die Karte in dieser Variante vor dir hast.</p>
@@ -150,19 +160,19 @@ body{padding:env(safe-area-inset-top,0) 0 calc(118px + env(safe-area-inset-botto
 
 <div class="felder">
   <div class="feld breit" id="hilfeFeld"><label for="hilfe">Nummer von der Karte</label>
-    <div class="hilfe"><input id="hilfe" autocomplete="off" autocapitalize="characters" enterkeyhint="search" placeholder="z. B. DX 78, 78/107, EX Deoxys 78 oder SV2a 1"><button id="hilfeKnopf">Suchen</button></div></div>
+    <div class="hilfe"><input id="hilfe" name="pkm-hilfe" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" enterkeyhint="search" placeholder="z. B. DX 78, 78/107, EX Deoxys 78 oder SV2a 1"><button id="hilfeKnopf">Suchen</button></div></div>
   <div class="feld"><label for="sprache">Sprache</label>
     <select id="sprache"><optgroup label="West"><option>DE</option><option>EN</option><option>ES</option><option>FR</option><option>IT</option></optgroup><optgroup label="Asien"><option>JP</option><option>KR</option><option>ZH-T</option><option>ZH-S</option></optgroup></select></div>
   <div class="feld"><label for="setFeld">Set</label>
-    <input id="setFeld" autocomplete="off" placeholder="Kürzel oder Name"><div class="liste" id="setListe"></div></div>
+    <input id="setFeld" name="pkm-set" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Kürzel oder Name"><div class="liste" id="setListe"></div></div>
   <div class="feld"><label for="nrFeld">Nummer</label>
-    <input id="nrFeld" autocomplete="off" inputmode="search" placeholder="Nr. oder Name"><div class="liste" id="nrListe"></div></div>
+    <input id="nrFeld" name="pkm-nr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="search" placeholder="Nr. oder Name"><div class="liste" id="nrListe"></div></div>
   <div class="feld"><label for="variante">Variante</label><select id="variante"></select></div>
   <div class="feld"><label for="lagerort">Lagerort</label><select id="lagerort"><option value="">ohne</option></select></div>
-  <div class="feld"><label for="seite">Seite</label><input id="seite" inputmode="numeric" autocomplete="off"></div>
+  <div class="feld"><label for="seite">Seite</label><input id="seite" name="pkm-seite" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false"></div>
 </div>
 
-<div class="version">Seite v17</div>
+<div class="version">Seite v18</div>
 
 <div class="leiste">
   <button id="vormerken" class="aktion" disabled>Vormerken</button>
@@ -567,11 +577,29 @@ function wahlOeffnen(){
   $('wahl').className = 'wahl an';
 }
 function wahlSchliessen(){ $('wahl').className = 'wahl'; }
+// v18: Rückfrage im Seitenfenster; liefert ein Promise mit true (Ja) oder false (Abbrechen)
+var frageAntwort = null;
+function frage(titel, text, ja){
+  if (frageAntwort) frageZu(false);
+  return new Promise(function(res){
+    $('frageTitel').textContent = titel; $('frageText').textContent = text || ''; $('frageJa').textContent = ja || 'Ja';
+    frageAntwort = res; $('frage').className = 'wahl an';
+  });
+}
+function frageZu(wert){
+  $('frage').className = 'wahl'; var r = frageAntwort; frageAntwort = null;
+  if (r) r(wert);
+  kameraPruefen();
+}
+$('frageJa').addEventListener('click', function(){ frageZu(true); });
+$('frageNein').addEventListener('click', function(){ frageZu(false); });
+$('frage').addEventListener('click', function(ev){ if (ev.target.id === 'frage') frageZu(false); });
 $('wahlAb').addEventListener('click', wahlSchliessen);
 $('wahl').addEventListener('click', function(ev){ if (ev.target.id === 'wahl') wahlSchliessen(); });
 function varianteAnlegen(k, va){
-  if (!window.confirm('„' + va + '“ für ' + kurzVon(zustand.set) + ' ' + k.nr + (istAsien(zustand.set) ? ' (Asien)' : '') + ' im Katalog anlegen?')) return;
   var kz = zustand.set, nr = k.nr;
+  frage('Variante anlegen?', '„' + va + '“ für ' + kurzVon(kz) + ' ' + nr + (istAsien(kz) ? ' (Asien)' : '') + ' im Katalog anlegen?', 'Anlegen').then(function(ok){
+  if (!ok) return;
   zustand.laeuft = true; anzeigen();
   api('variante_anlegen', { set: kz, nummer: nr, variante: va }).then(function(d){
     if (d.setdaten) zustand.cache[kz] = d.setdaten;
@@ -579,6 +607,7 @@ function varianteAnlegen(k, va){
     meldung(d.text || 'Variante angelegt');
   }).catch(function(e){ meldung(e.message, true); })
     .then(function(){ zustand.laeuft = false; anzeigen(); });
+  });
 }
 
 // ---------- Speichern ----------
@@ -588,24 +617,28 @@ function speichern(ziel){
   var rows = exemplareVon(zustand.set).filter(function(x){ return x.s === schl; });
   var summe = function(st){ return rows.filter(function(x){ return x.status === st; }).reduce(function(a, x){ return a + (x.anzahl || 1); }, 0); };
   var nV = summe('vorgemerkt'), nS = summe('in Sammlung');
-  if (ziel === 'vorgemerkt' && (nV || nS)) {
-    if (!window.confirm((nS ? 'Schon in Sammlung (' + nS + '×)' : 'Schon vorgemerkt (' + nV + '×)') + '. Trotzdem ein weiteres Exemplar vormerken?')) return;
-  }
-  if (ziel === 'in Sammlung' && !nV && nS) {
-    if (!window.confirm('Schon in Sammlung (' + nS + '×). Anzahl auf ' + (nS + 1) + ' erhöhen?')) return;
-  }
   var stand = rows.length ? rows.map(function(x){ return x.status + ':' + (x.anzahl || 1); }).sort().join('|') : 'leer';
-  zustand.laeuft = true; anzeigen();
-  var daten = { set: zustand.set, nummer: k.nr, variante: zustand.variante, sprache: spr, ziel: ziel, stand: stand };
+  // v18: Werte jetzt festhalten – während der Rückfrage kann sich die Auswahl nicht mehr verschieben
+  var kz = zustand.set;
+  var daten = { set: kz, nummer: k.nr, variante: zustand.variante, sprache: spr, ziel: ziel, stand: stand };
   if (ziel === 'in Sammlung') { daten.lagerort_id = $('lagerort').value; daten.seite = $('seite').value.trim(); }
-  api('speichern', daten).then(function(d){
-    cacheErsetzen(zustand.set, k.nr, d.exemplare);
-    meldung(d.text || 'Gespeichert', !!d.konflikt);
-    // v14: Karte ohne Katalogbild → nach Rückfrage das Scan-Foto übernehmen
-    var kk = karteAktuell();
-    if (!d.konflikt && kk && !bildVon(kk, spr)) setTimeout(function(){ fotoAlsKatalogbild(true); }, 300);
-  }).catch(function(e){ meldung(e.message, true); })
-    .then(function(){ zustand.laeuft = false; anzeigen(); });
+  var rueckfrage = Promise.resolve(true);
+  if (ziel === 'vorgemerkt' && (nV || nS))
+    rueckfrage = frage(nS ? 'Schon in Sammlung (' + nS + '×)' : 'Schon vorgemerkt (' + nV + '×)', 'Trotzdem ein weiteres Exemplar vormerken?', 'Weiteres vormerken');
+  else if (ziel === 'in Sammlung' && !nV && nS)
+    rueckfrage = frage('Schon in Sammlung (' + nS + '×)', 'Anzahl auf ' + (nS + 1) + ' erhöhen?', 'Auf ' + (nS + 1) + ' erhöhen');
+  rueckfrage.then(function(ok){
+    if (!ok || zustand.laeuft) return;
+    zustand.laeuft = true; anzeigen();
+    api('speichern', daten).then(function(d){
+      cacheErsetzen(kz, k.nr, d.exemplare);
+      meldung(d.text || 'Gespeichert', !!d.konflikt);
+      // v14: Karte ohne Katalogbild → nach Rückfrage das Scan-Foto übernehmen
+      var kk = karteAktuell();
+      if (!d.konflikt && kk && !bildVon(kk, spr)) setTimeout(function(){ fotoAlsKatalogbild(true); }, 300);
+    }).catch(function(e){ meldung(e.message, true); })
+      .then(function(){ zustand.laeuft = false; anzeigen(); });
+  });
 }
 $('vormerken').addEventListener('click', function(){ speichern('vorgemerkt'); });
 // In Sammlung: zweimal tippen (Schutz vor Fehlklick neben dem Auslöser)
@@ -628,9 +661,33 @@ function kameraStarten(){
     .then(function(s){
       strom = s; var v = $('vid'); v.srcObject = s; v.play().catch(function(){});
       var spur = s.getVideoTracks()[0];
+      $('neustart').hidden = false;
+      // v18: Spur beendet (z. B. nach System-Fenster oder App-Wechsel) → neu starten
+      spur.addEventListener('ended', function(){ if (strom === s) kameraNeu(); });
       try { var cap = spur.getCapabilities ? spur.getCapabilities() : {}; if (cap.torch) $('licht').hidden = false; } catch (e) {}
     });
 }
+// v18: Kamera überwachen – nach Rückfragen, App-Wechsel oder Sperrbildschirm wieder anlaufen lassen
+var kameraNeuLaeuft = false;
+function kameraNeu(){
+  if (kameraNeuLaeuft) return Promise.resolve();
+  kameraNeuLaeuft = true;
+  try { if (strom) strom.getTracks().forEach(function(t){ t.stop(); }); } catch (e) {}
+  strom = null;
+  return kameraStarten().catch(function(e){ meldung('Kamera lässt sich nicht neu starten: ' + e.message, true); })
+    .then(function(){ kameraNeuLaeuft = false; });
+}
+function kameraPruefen(){
+  if (!strom || document.hidden) return;
+  var spur = strom.getVideoTracks()[0], v = $('vid');
+  if (!spur || spur.readyState === 'ended') { kameraNeu(); return; }
+  if (v.paused || v.readyState < 2) v.play().catch(function(){ kameraNeu(); });
+}
+document.addEventListener('visibilitychange', function(){ if (!document.hidden) setTimeout(kameraPruefen, 300); });
+window.addEventListener('pageshow', function(){ setTimeout(kameraPruefen, 300); });
+window.addEventListener('focus', function(){ setTimeout(kameraPruefen, 300); });
+$('vid').addEventListener('pause', function(){ if (!document.hidden) setTimeout(kameraPruefen, 300); });
+$('neustart').addEventListener('click', function(ev){ ev.stopPropagation(); meldung('Kamera wird neu gestartet …'); kameraNeu(); });
 function ersatzZeigen(grund){
   $('vid').hidden = true; $('rahmen').hidden = true; $('kamHinweis').hidden = true;
   $('ersatz').hidden = false; $('ersatzText').textContent = grund;
@@ -664,11 +721,14 @@ function kartenAusschnitt(v, rand, breite){
 }
 function fotoAlsKatalogbild(nachfragen){
   var k = karteAktuell(); if (!k || !kartenFoto || fotoFuer !== zustand.set + '|' + k.nr) return;
-  if (nachfragen && !window.confirm('Für diese Karte gibt es noch kein Katalogbild. Dein Foto als Katalogbild übernehmen?')) return;
-  var kz = zustand.set;
-  api('fotobild', { set: kz, nummer: k.nr, variante: zustand.variante, sprache: $('sprache').value, bild: kartenFoto.split(',')[1] })
-    .then(function(d){ if (d.setdaten) zustand.cache[kz] = d.setdaten; meldung(d.text || 'Foto übernommen'); anzeigen(); })
-    .catch(function(e){ meldung(e.message, true); });
+  var kz = zustand.set, daten = { set: kz, nummer: k.nr, variante: zustand.variante, sprache: $('sprache').value, bild: kartenFoto.split(',')[1] };
+  (nachfragen ? frage('Kein Katalogbild', 'Für diese Karte gibt es noch kein Katalogbild. Dein Foto als Katalogbild übernehmen?', 'Foto übernehmen') : Promise.resolve(true))
+    .then(function(ok){
+      if (!ok) return;
+      api('fotobild', daten)
+        .then(function(d){ if (d.setdaten) zustand.cache[kz] = d.setdaten; meldung(d.text || 'Foto übernommen'); anzeigen(); })
+        .catch(function(e){ meldung(e.message, true); });
+    });
 }
 function erkennen(dataUrl, hinweisNummer, hilfe){
   if (zustand.laeuft) return;
@@ -696,6 +756,7 @@ function erkennen(dataUrl, hinweisNummer, hilfe){
 function ausloesen(){
   var v = $('vid');
   // v16: nur der Rahmenbereich zählt – für die Erkennung den Ausschnitt mit 10 % Rand in hoher Auflösung schicken
+  if (strom && (v.paused || v.readyState < 2)) { kameraPruefen(); meldung('Kamera lief nicht – bitte gleich nochmal auslösen', true); return; }
   if (strom && v.videoWidth) { kartenFoto = kartenAusschnitt(v); var aus = kartenAusschnitt(v, 0.1, 1000); erkennen(aus || bildVerkleinern(v, v.videoWidth, v.videoHeight)); }
   else $('datei').click();
 }
