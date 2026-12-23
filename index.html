@@ -187,6 +187,9 @@ html,body{background:linear-gradient(180deg,var(--bg) 0%,var(--bg2) 100%) fixed}
 .fliste div b{flex:none;min-width:84px}
 .fliste div span{flex:1;min-width:0}
 .fliste div em{flex:none;font-style:normal;font-size:13px;color:var(--mt)}
+.fliste div.erledigt{opacity:.45;text-decoration:line-through}
+.fliste div.offen{background:var(--fl2);border-radius:10px}
+.leiste .aktion.loeschen{background:rgba(240,96,79,.18);border:1px solid var(--rt);color:#FF8A7A;font-size:14px;white-space:normal;line-height:1.15}
 /* v23: Variante direkt im Urteil wählen (Schild antippen) */
 .urteil .vbadge{cursor:pointer;-webkit-user-select:none;user-select:none}
 .urteil .vbadge::after{content:' ▾';font-size:.8em;opacity:.75}
@@ -283,9 +286,13 @@ html,body{background:linear-gradient(180deg,var(--bg) 0%,var(--bg2) 100%) fixed}
   <div class="feld"><label for="fSet">Set</label><select id="fSet"></select></div>
   <div class="feld breit"><button id="fKnopf" class="fknopf">Fehlende Karten suchen</button></div>
   <div class="feld breit" id="fErgebnis" hidden><div class="fsumme" id="fSumme"></div><div class="fliste" id="fListe"></div></div>
+  <!-- v26: alle vorgemerkten Exemplare (West und Asien) zum Einsortieren -->
+  <div class="feld breit"><b class="trenner">Vorgemerkte Karten</b></div>
+  <div class="feld breit"><button id="vmKnopf" class="fknopf">Vorgemerkte Karten laden</button></div>
+  <div class="feld breit" id="vmErgebnis" hidden><div class="fsumme" id="vmSumme"></div><div class="fliste" id="vmListe"></div></div>
 </div>
 
-<div class="version">Seite v25</div>
+<div class="version">Seite v27</div>
 
 <!-- v22: Auslöser rechts (Daumen), „In Sammlung“ in der Mitte – bleibt mit Zweifach-Tippen geschützt -->
 <div class="leiste">
@@ -578,6 +585,11 @@ function anzeigen(){
   var name = nameVon(k, spr);
   $('nrFeld').value = k ? k.nr + '  ' + name : (zustand.nummer || '');
   var darf = !!(k && zustand.variante && !zustand.laeuft);
+  // v27: Karte in dieser Variante und Sprache vorgemerkt → linker Knopf löscht die Vormerkung
+  var vmKey = k ? zustand.set + '|' + k.nr + '|' + zustand.variante + '|' + spr : '';
+  var vmDa = !!vmKey && exemplareVon(zustand.set).some(function(x){ return x.s === vmKey && x.status === 'vorgemerkt'; });
+  $('vormerken').textContent = vmDa ? 'Vormerkung löschen' : 'Vormerken';
+  $('vormerken').classList.toggle('loeschen', vmDa);
   $('vormerken').disabled = !darf; $('sammlung').disabled = !darf;
   if (!zustand.set && zustand.kandidaten.length) { $('karteBox').hidden = true;
     return urteil('gb', 'Set wählen', zustand.kandidaten.map(function(kz){ var s = zustand.setVon[kz] || {}; return kurzVon(kz) + ' (' + (s.jahr || '?') + ')'; }).join(', ')); }
@@ -865,6 +877,7 @@ function speichern(ziel){
     zustand.laeuft = true; anzeigen();
     api('speichern', daten).then(function(d){
       cacheErsetzen(kz, k.nr, d.exemplare);
+      vmGespeichert(daten, d);
       meldung(d.text || 'Gespeichert', !!d.konflikt);
       // v14: Karte ohne Katalogbild → nach Rückfrage das Scan-Foto übernehmen
       // v19: auch bei Ersatzbild (kein eigenes Bild in der Sprache); Schalter „Katalogbild ersetzen“ → vorhandenes Bild ersetzen
@@ -876,7 +889,24 @@ function speichern(ziel){
       .then(function(){ zustand.laeuft = false; anzeigen(); });
   });
 }
-$('vormerken').addEventListener('click', function(){ speichern('vorgemerkt'); });
+$('vormerken').addEventListener('click', function(){
+  if ($('vormerken').classList.contains('loeschen')) vormerkungLoeschen(); else speichern('vorgemerkt');
+});
+// v27: Vormerkung entfernen (Anzahl −1, beim letzten Stück Zeile löschen) – über aktion „besitz“ mit liste 'loeschen'
+function vormerkungLoeschen(){
+  var k = karteAktuell(); if (!k || zustand.laeuft) return;
+  var kz = zustand.set, spr = $('sprache').value, va = zustand.variante, key = kz + '|' + k.nr + '|' + va + '|' + spr;
+  zustand.laeuft = true; anzeigen();
+  api('besitz', { liste: 'loeschen', set: kz, nummer: k.nr, variante: va, sprache: spr }).then(function(d){
+    var rest = d.entfernt ? Number(d.entfernt.rest) || 0 : 0, c = zustand.cache[kz];
+    if (c) c.exemplare = c.exemplare.map(function(x){
+      return (x.s === key && x.status === 'vorgemerkt') ? (rest > 0 ? Object.assign({}, x, { anzahl: rest }) : null) : x;
+    }).filter(Boolean);
+    meldung(d.text || 'Vormerkung gelöscht');
+    if (vmOffen && vmOffen.key === key && rest <= 0) { vmOffen.el.classList.remove('offen'); vmOffen.el.classList.add('erledigt'); vmOffen = null; }
+  }).catch(function(e){ meldung(e.message, true); })
+    .then(function(){ zustand.laeuft = false; anzeigen(); });
+}
 // In Sammlung: zweimal tippen (Schutz vor Fehlklick neben dem Auslöser)
 var scharfTimer = null;
 function entschaerfen(){ clearTimeout(scharfTimer); scharfTimer = null; var b = $('sammlung'); b.classList.remove('scharf'); b.textContent = 'In Sammlung'; }
@@ -1064,6 +1094,61 @@ function fehlendeSuchen(){
     .then(function(){ $('fKnopf').disabled = false; $('fKnopf').textContent = 'Fehlende Karten suchen'; });
 }
 $('fKnopf').addEventListener('click', fehlendeSuchen);
+
+// ---------- v26: vorgemerkte Karten (alle Sets, West und Asien) ----------
+// Eine n8n-Ausführung je Laden (aktion „besitz“ mit liste 'vorgemerkt'). Eintrag antippen → Karte oben mit Variante und Sprache,
+// Lagerort/Seite wählen, „In Sammlung“ → Eintrag wird abgehakt.
+var vmOffen = null;
+function karteOeffnen(kz, nr, va, spr){
+  $('sprache').value = spr; spracheMerken(); zustand.kandidaten = []; $('hilfe').value = '';
+  return setLaden(kz).then(function(){
+    zustand.set = kz; zustand.nummer = nr; zustand.variante = va; anzeigen(); besitzAuffrischen();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+}
+function vmOeffnen(e, el){
+  var weiter = function(kz, nr){
+    Array.prototype.forEach.call($('vmListe').children, function(x){ x.classList.remove('offen'); }); el.classList.add('offen');
+    vmOffen = { el: el, key: kz + '|' + nr + '|' + e.va + '|' + e.spr };
+    return karteOeffnen(kz, nr, e.va, e.spr);
+  };
+  if (e.kz !== 'PP') return weiter(e.kz, e.nr).catch(function(x){ meldung(x.message, true); });
+  // Prize Pack: Schlüssel ohne Serie (PP|MEG-003|Holo|EN) → neueste Serie mit dieser Karte
+  var i = e.nr.indexOf('-'), code = e.nr.slice(0, i), nummer = e.nr.slice(i + 1);
+  api('ppsuche', { code: code, nummer: nummer }).then(function(d){
+    var t = (d.treffer || [])[0]; if (!t) throw new Error(e.nr + ' in keiner Prize-Pack-Serie gefunden');
+    return weiter(t.set, t.nr);
+  }).catch(function(x){ meldung(x.message, true); });
+}
+function vmGespeichert(daten, d){
+  if (!vmOffen || d.konflikt || daten.ziel !== 'in Sammlung') return;
+  if (vmOffen.key !== daten.set + '|' + daten.nummer + '|' + daten.variante + '|' + daten.sprache) return;
+  vmOffen.el.classList.remove('offen'); vmOffen.el.classList.add('erledigt'); vmOffen = null;
+}
+function vmLaden(){
+  $('vmKnopf').disabled = true; $('vmKnopf').textContent = 'Lade …';
+  api('besitz', { liste: 'vorgemerkt' }).then(function(d){
+    var l = (d.vorgemerkt || []).slice();
+    var setName = function(kz){ return kz === 'PP' ? 'PP' : kurzVon(kz); };
+    l.sort(function(a, b){ return setName(a.kz).localeCompare(setName(b.kz), 'de') || String(a.nr).localeCompare(String(b.nr), 'de', { numeric: true }) || a.spr.localeCompare(b.spr); });
+    var liste = $('vmListe'); liste.innerHTML = ''; vmOffen = null;
+    var stueck = 0;
+    l.forEach(function(e){
+      stueck += e.anzahl;
+      var el = document.createElement('div');
+      var b = document.createElement('b'); b.textContent = (e.kz === 'PP' ? 'PP ' : setName(e.kz) + ' ') + e.nr; el.appendChild(b);
+      var n = document.createElement('span'); n.textContent = e.name || '–'; el.appendChild(n);
+      var v = document.createElement('em'); v.textContent = e.va + ' · ' + e.spr + (e.anzahl > 1 ? ' · ' + e.anzahl + '×' : ''); el.appendChild(v);
+      el.addEventListener('click', function(){ if (!el.classList.contains('erledigt')) vmOeffnen(e, el); });
+      liste.appendChild(el);
+    });
+    $('vmSumme').textContent = l.length ? l.length + ' vorgemerkte Einträge (' + stueck + ' Stück) · antippen, Lagerort wählen, „In Sammlung“' + (d.hinweis ? ' · ' + d.hinweis : '')
+      : 'Keine vorgemerkten Karten' + (d.hinweis ? ' · ' + d.hinweis : '');
+    $('vmErgebnis').hidden = false;
+  }).catch(function(e){ meldung(e.message, true); })
+    .then(function(){ $('vmKnopf').disabled = false; $('vmKnopf').textContent = 'Vorgemerkte Karten neu laden'; });
+}
+$('vmKnopf').addEventListener('click', vmLaden);
 
 // ---------- Start ----------
 $('sprache').value = SPRACHE[sp.get('sprache')] ? sp.get('sprache') : 'DE';
