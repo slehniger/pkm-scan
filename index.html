@@ -57,6 +57,15 @@ body.m-produkt .rahmen{display:none}
 .tag::after{content:' ▾';opacity:.6;font-size:.8em}
 .tag.ohne::after{content:''}
 .info{font-size:13px;color:var(--mt);margin-top:8px}
+.bhinweis{margin:8px 0 2px;padding:9px 11px;border-radius:12px;background:rgba(246,190,90,.16);border:1px solid rgba(246,190,90,.7);color:#FFD98A;font-size:14px;line-height:1.35}
+.bhinweis b{color:#fff}
+.bhinweis button{display:block;width:100%;margin-top:8px;padding:10px;border-radius:10px;border:0;background:linear-gradient(135deg,var(--gb),#F6BE5A);color:#fff;font-size:15px;font-weight:700}
+.kopf img.fremd{outline:3px dashed #F6BE5A;outline-offset:-3px;opacity:.75}
+.blatt.klein .name,.blatt.klein .tags,.blatt.klein .info,.blatt.klein .bhinweis,.blatt.klein .aktionen{display:none!important}
+.blatt.klein{padding-bottom:10px}
+.blatt.klein .kopf img{width:40px;height:56px}
+.blatt.klein .status b{font-size:22px}
+.blatt.klein .status span::after{content:' · antippen für Details';opacity:.7}
 .info a{color:var(--ak)}
 .aktionen{display:flex;gap:8px;margin-top:12px}
 .aktionen button{flex:1;border-radius:999px;min-height:52px;font-size:16px;font-weight:700;border:1px solid var(--rand);background:var(--fl2)}
@@ -143,6 +152,7 @@ select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-rad
       <div class="preis" id="bPreis"></div>
     </div>
     <div class="name" id="bName"></div>
+    <div class="bhinweis" id="bHinweis" hidden></div>
     <div class="tags" id="bTags"></div>
     <div class="info" id="bInfo"></div>
     <div class="aktionen" id="bAkt">
@@ -186,7 +196,7 @@ select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-rad
   <div class="wahl" id="wahl" hidden><div class="box" id="wahlBox"></div></div>
   <div class="vergleich" id="vergleich" hidden><figure><img id="vFoto" alt=""><figcaption>Dein Foto</figcaption></figure><figure><img id="vKat" alt=""><figcaption>Katalog</figcaption></figure></div>
   <div class="meldung" id="meldung"></div>
-  <div class="version">Seite v30</div>
+  <div class="version">Seite v31</div>
 </div>
 
 <script>
@@ -267,6 +277,7 @@ function pLaden(kz, immer){ var c = z.pcache[kz]; if (!immer && c && c.zeit && D
 function karteVon(kz, nr){ var c = z.cache[kz]; if (!c) return null; for (var i = 0; i < c.karten.length; i++) if (c.karten[i].nr === nr) return c.karten[i]; return null; }
 function exVon(kz){ var c = z.cache[kz]; return c ? c.exemplare : []; }
 function nameVon(k, spr){ if (!k) return ''; var n = k.namen || {}; return (spr === 'DE' && k.name_de) || k.name_en || k.name_de || n[spr] || n.JP || ''; }
+function bildQuelle(k, url, spr){ var b = k.bilder || {}, q = Object.keys(b).filter(function(s){ return b[s] === url && s !== spr; })[0]; return q || (url && url === k.bild_en ? 'EN' : url && url === k.bild_de ? 'DE' : ''); }
 function bildVon(k, spr){ if (!k) return ''; var b = k.bilder || {}; return b[spr] || (spr === 'DE' && k.bild_de) || k.bild_en || k.bild_de || ''; }
 
 // ---------- Sitzungsleiste ----------
@@ -309,8 +320,11 @@ $('wahl').addEventListener('click', function(ev){ if (ev.target.id === 'wahl') $
 
 // ---------- Ergebnisblatt ----------
 function tag(text, klasse, fn){ var t = document.createElement('button'); t.className = 'tag' + (klasse ? ' ' + klasse : ''); t.textContent = text; if (fn) t.addEventListener('click', fn); else t.classList.add('ohne'); $('bTags').appendChild(t); }
-function blattZeigen(){
-  var bl = $('blatt'); scharfAus();
+function blattZeigen(){ blattBauen(); var bl = $('blatt'); bl.classList.toggle('klein', !!(z.klein && z.offen)); }
+function hinweis(html, knopfText, fn){ var h = $('bHinweis'); h.innerHTML = html; h.hidden = false;
+  if (knopfText) { var b = document.createElement('button'); b.textContent = knopfText; b.addEventListener('click', function(ev){ ev.stopPropagation(); fn(); }); h.appendChild(b); } }
+function blattBauen(){
+  var bl = $('blatt'); scharfAus(); $('bHinweis').hidden = true; $('bHinweis').innerHTML = ''; $('bBild').classList.remove('fremd');
   if (!z.offen) { bl.classList.add('zu'); return; } $('bTags').innerHTML = ''; $('bInfo').textContent = ''; $('bPreis').innerHTML = '';
   var pruefen = z.modus === 'pruefen';
   $('bAkt').hidden = pruefen; $('bPruef').hidden = !pruefen;
@@ -339,9 +353,13 @@ function blattZeigen(){
     .map(function(x){ var t = x.s.split('|'); return t[3] + ' ' + t[2] + (x.status === 'vorgemerkt' ? ' (vorg.)' : '') + (x.anzahl > 1 ? ' ' + x.anzahl + '×' : ''); });
   var eigen = k.eigen ? !!k.eigen[a.spr] : !!bildVon(k, a.spr);
   $('bInfo').textContent = andere.length ? 'Außerdem: ' + andere.join(', ') : '';
-  if (!eigen && z.kartenFoto && !pruefen) { var l = document.createElement('a'); l.href = '#'; l.textContent = (andere.length ? ' · ' : '') + 'Foto als Katalogbild übernehmen';
-    l.addEventListener('click', function(ev){ ev.preventDefault(); fotoAlsKatalogbild(k); }); $('bInfo').appendChild(l); }
-  bildZeigen(bildVon(k, a.spr));
+  var url = bildVon(k, a.spr);
+  bildZeigen(url);
+  if (!eigen) { var bq = bildQuelle(k, url, a.spr), kannFoto = z.kartenFoto && !pruefen;
+    if (url) $('bBild').classList.add('fremd');
+    hinweis(url ? '⚠ <b>Bild ist nur Platzhalter</b> – es zeigt die Karte ' + (bq ? 'auf ' + SPRACHE[bq] : 'in einer anderen Sprache') + '. Für ' + SPRACHE[a.spr] + ' gibt es noch kein eigenes Bild.' + (kannFoto ? ' Dein Foto kann es ersetzen.' : '')
+                : '⚠ <b>Kein Katalogbild</b> für ' + SPRACHE[a.spr] + '.' + (kannFoto ? ' Dein Foto kann es werden.' : ''),
+      kannFoto ? 'Mein Foto als Bild übernehmen' : '', function(){ fotoAlsKatalogbild(k); }); }
   // Knöpfe: Hauptknopf = Ziel der Sitzung, daneben das andere Ziel; vorgemerkt → „Vormerkung löschen“
   var lo = z.lagerorte.filter(function(l){ return l.id === z.ort; })[0];
   var txtS = 'In Sammlung' + (lo && z.seite ? ' · S. ' + z.seite : '');
@@ -368,8 +386,9 @@ function fotoAlsKatalogbild(k){ var a = z.k, foto = z.kartenFoto;
       .then(function(d){ if (d.setdaten) z.cache[a.set] = d.setdaten; z.kartenFoto = ''; meldung(d.text || 'Foto übernommen'); blattZeigen(); }).catch(function(e){ meldung(e.message, true); }); }); }
 
 // v2: Ergebnis schließen (✕, Griff antippen oder nach unten wischen) – Kamera wieder frei; nächster Scan öffnet es wieder
-function blattZu(){ z.offen = false; $('blatt').classList.add('zu'); scharfAus(); }
-function blattAuf(){ z.offen = true; }
+function blattZu(){ z.offen = false; z.klein = false; $('blatt').classList.add('zu'); scharfAus(); }
+function blattAuf(){ z.offen = true; z.klein = false; }
+$('blatt').addEventListener('click', function(ev){ if (z.klein && ev.target.id !== 'bZu' && !ev.target.closest('.aktionen')) { z.klein = false; blattZeigen(); } });
 $('bZu').addEventListener('click', blattZu);
 $('bGriff').addEventListener('click', blattZu);
 (function(){ var y0 = null; var bl = $('blatt');
@@ -403,6 +422,7 @@ function aktion(ziel){ if (z.laeuft) return; if (z.modus === 'produkt') return z
       if (c) c.exemplare = c.exemplare.filter(function(x){ return x.s.indexOf(pf) !== 0; }).concat(d.exemplare || []);
       meldung(d.text || 'Gespeichert', !!d.konflikt);
       if (!d.konflikt && ziel === 'in Sammlung') seiteWeiter();
+      if (!d.konflikt) z.klein = true;
       vListeAbhaken(schl, ziel);
     }).catch(function(e){ meldung(e.message, true); }).then(function(){ z.laeuft = false; blattZeigen(); }); }); }
 function seiteWeiter(){ if (z.auto && /^\d+$/.test(z.seite)) { z.seite = String(Number(z.seite) + 1); sp.set('seite', z.seite); sitzungZeigen(); } }
@@ -410,7 +430,7 @@ function vormerkungLoeschen(a, k){ var schl = a.set + '|' + k.nr + '|' + a.va + 
   api('besitz', { liste: 'loeschen', set: a.set, nummer: k.nr, variante: a.va, sprache: a.spr }).then(function(d){
     var rest = d.entfernt ? Number(d.entfernt.rest) || 0 : 0, c = z.cache[a.set];
     if (c) c.exemplare = c.exemplare.map(function(x){ return x.s === schl && x.status === 'vorgemerkt' ? (rest > 0 ? Object.assign({}, x, { anzahl: rest }) : null) : x; }).filter(Boolean);
-    meldung(d.text || 'Vormerkung gelöscht'); if (rest <= 0) vListeAbhaken(schl, 'geloescht');
+    meldung(d.text || 'Vormerkung gelöscht'); z.klein = true; if (rest <= 0) vListeAbhaken(schl, 'geloescht');
   }).catch(function(e){ meldung(e.message, true); }).then(function(){ z.laeuft = false; blattZeigen(); }); }
 $('aHaupt').addEventListener('click', function(){ knopfDruck(this); });
 $('aNeben').addEventListener('click', function(){ knopfDruck(this); });
@@ -433,7 +453,9 @@ function produktBlatt(bl){
   tag(kurz(p.set), 'haupt', pSetWahl); tag(p.typ, '', pTypWahl); tag(motivNorm(p.motiv) || 'Motiv', '', pMotivWahl); tag(p.zustand, 'var', pZustandWahl); tag(p.spr, '', pSprWahl);
   var andere = ZUSTAENDE.filter(function(x){ return x !== p.zustand; }).map(function(x){ var r = pRows(prod, x), s = summe(r, 'in Sammlung'), w = summe(r, 'vorgemerkt');
     return (s ? x + ' ' + s + '×' : '') + (w ? (s ? ', ' : '') + x + ' vorg. ' + w + '×' : ''); }).filter(Boolean);
-  $('bInfo').textContent = (andere.length ? 'Außerdem: ' + andere.join(', ') + ' · ' : '') + (!prod ? 'wird beim Speichern angelegt' + (z.foto ? ', mit deinem Foto' : '') : !prod.bild && z.foto ? 'dein Foto wird Produktbild' : '');
+  $('bInfo').textContent = andere.length ? 'Außerdem: ' + andere.join(', ') : '';
+  if (!prod) hinweis('ℹ <b>Neues Produkt</b> – wird beim Speichern angelegt' + (z.foto ? ', <b>dein Foto</b> wird das Produktbild.' : ', ohne Bild.'));
+  else if (!prod.bild) hinweis(z.foto ? 'ℹ Noch kein Produktbild – <b>dein Foto</b> wird beim Speichern übernommen.' : '⚠ Noch kein Produktbild.');
   bildZeigen(prod && prod.bild ? prod.bild : z.foto);
   var lo = z.lagerorte.filter(function(l){ return l.id === z.ort; })[0], txtS = 'In Sammlung' + (lo && z.seite ? ' · S. ' + z.seite : '');
   $('aHaupt').disabled = $('aNeben').disabled = z.laeuft;
@@ -466,11 +488,12 @@ function pSpeichern(ziel){ var p = z.p; if (!p || !p.set) return;
   else if (ziel === 'in Sammlung' && !nV && nS) r = frage('Schon in Sammlung (' + nS + '×)', 'Anzahl erhöhen?', 'Auf ' + (nS + 1) + ' erhöhen');
   r.then(function(ok){ if (!ok) return; z.laeuft = true; blattZeigen();
     api('produkt', d0).then(function(d){ if (d.produktdaten) z.pcache[p.set] = d.produktdaten; meldung(d.text || 'Gespeichert', !!d.konflikt || /nicht gespeichert/.test(d.text || ''));
-      if (!d.konflikt && ziel === 'in Sammlung') seiteWeiter(); })
+      if (!d.konflikt && ziel === 'in Sammlung') seiteWeiter();
+      if (!d.konflikt && !/nicht gespeichert/.test(d.text || '')) z.klein = true; })
       .catch(function(e){ meldung(e.message, true); }).then(function(){ z.laeuft = false; blattZeigen(); }); }); }
 function pLoeschen(){ var p = z.p; z.laeuft = true; blattZeigen();
   api('produkt', { op: 'loeschen', set: p.set, typ: p.typ, motiv: motivNorm(p.motiv), sprache: p.spr, zustand: p.zustand })
-    .then(function(d){ if (d.produktdaten) z.pcache[p.set] = d.produktdaten; meldung(d.text || 'Vormerkung gelöscht'); })
+    .then(function(d){ if (d.produktdaten) z.pcache[p.set] = d.produktdaten; meldung(d.text || 'Vormerkung gelöscht'); z.klein = true; })
     .catch(function(e){ meldung(e.message, true); }).then(function(){ z.laeuft = false; blattZeigen(); }); }
 
 // ---------- Set-Auswahl (nach Sprachgruppe) ----------
