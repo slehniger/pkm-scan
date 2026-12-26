@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>PKM Scan (neu)</title>
+<title>PKM Scan</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="PKM Scan neu">
+<meta name="apple-mobile-web-app-title" content="PKM Scan">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#070A18">
@@ -38,7 +38,10 @@ body.m-produkt .rahmen{display:none}
 .blatt.zu{transform:translateY(130%)}
 @media (prefers-reduced-motion: reduce){.blatt{transition:none}}
 .blatt.gr{border-top-color:var(--gr)}.blatt.rt{border-top-color:var(--rt)}.blatt.gb{border-top-color:var(--gb)}
-.kopf{display:flex;align-items:center;gap:12px}
+.griff{width:44px;height:5px;border-radius:3px;background:rgba(255,255,255,.35);margin:-4px auto 8px}
+.zu-x{position:absolute;top:8px;right:10px;width:34px;height:34px;border-radius:50%;border:1px solid var(--rand);background:var(--fl2);font-size:18px;line-height:1;padding:0}
+.aktionen button.scharf{background:linear-gradient(135deg,var(--gb),#F6BE5A)!important;border:0;color:#fff;font-size:15px}
+.kopf{display:flex;align-items:center;gap:12px;padding-right:38px}
 .kopf img{width:58px;height:81px;object-fit:cover;border-radius:7px;background:var(--fl2);flex:none}
 .status b{display:block;font-size:30px;line-height:1.05;font-weight:800;letter-spacing:-.01em}
 .blatt.gr .status b{color:#5BE09A}.blatt.rt .status b{color:#FF8A7A}.blatt.gb .status b{color:#FFC65A}
@@ -133,6 +136,7 @@ select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-rad
   </div>
 
   <div class="blatt zu" id="blatt" aria-live="polite">
+    <div class="griff" id="bGriff"></div><button class="zu-x" id="bZu" aria-label="Ergebnis schließen">✕</button>
     <div class="kopf">
       <img id="bBild" alt="" hidden>
       <div class="status"><b id="bStatus">Bereit</b><span id="bKlein"></span></div>
@@ -182,7 +186,7 @@ select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-rad
   <div class="wahl" id="wahl" hidden><div class="box" id="wahlBox"></div></div>
   <div class="vergleich" id="vergleich" hidden><figure><img id="vFoto" alt=""><figcaption>Dein Foto</figcaption></figure><figure><img id="vKat" alt=""><figcaption>Katalog</figcaption></figure></div>
   <div class="meldung" id="meldung"></div>
-  <div class="version">neu v1</div>
+  <div class="version">Seite v30</div>
 </div>
 
 <script>
@@ -202,7 +206,7 @@ if (!/^[A-Za-z0-9]{16,64}$/.test(GERAET)) {
   crypto.getRandomValues(arr); for (var i = 0; i < arr.length; i++) GERAET += zf[arr[i] % zf.length]; sp.set('geraet', GERAET);
 }
 var GERAET_NAME = (function(){ var u = navigator.userAgent || '';
-  return (/iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : 'Gerät') + ' · neu'; })();
+  return (/iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : 'Gerät') ; })();
 
 function meldung(t, fehler){ var el = $('meldung'); el.textContent = t; el.className = 'meldung an' + (fehler ? ' fehler' : '');
   clearTimeout(meldung.t); meldung.t = setTimeout(function(){ el.className = 'meldung'; }, fehler ? 5000 : 2600); }
@@ -216,12 +220,6 @@ function api(aktion, daten){
     if (d.setdaten && d.setdaten.set) d.setdaten.zeit = Date.now();
     return d; }); }, function(e){ throw new Error('Keine Verbindung zu n8n (' + (e && e.message || 'Netzwerk') + ')'); });
 }
-// ---------- Ton als Rückmeldung (fehlt = hoch, hast du = tief) ----------
-var ac = null;
-function ton(art){ try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); var o = ac.createOscillator(), g = ac.createGain();
-  o.frequency.value = art === 'fehlt' ? 880 : art === 'hast' ? 330 : 550; g.gain.value = 0.08; o.connect(g); g.connect(ac.destination);
-  o.start(); o.stop(ac.currentTime + (art === 'fehlt' ? 0.12 : 0.22)); } catch (e) {} }
-
 // ---------- Zustand ----------
 var SPR_W = ['DE', 'EN', 'ES', 'FR', 'IT'], SPR_A = ['JP', 'KR', 'ZH-T', 'ZH-S'], ALLE_SPR = SPR_W.concat(SPR_A);
 var SPRACHE = { DE: 'Deutsch', EN: 'Englisch', ES: 'Spanisch', FR: 'Französisch', IT: 'Italienisch', JP: 'Japanisch', KR: 'Koreanisch', 'ZH-T': 'Chinesisch (trad.)', 'ZH-S': 'Chinesisch (vereinf.)' };
@@ -234,7 +232,7 @@ var z = { modus: sp.get('n_modus') || 'karte', ziel: sp.get('n_ziel') || 'vorgem
   sets: [], setVon: {}, lagerorte: [], cache: {}, pcache: {}, laeuft: false,
   k: null,          // aktuelle Karte { set, nr, va, spr }
   p: null,          // aktuelles Produkt { set, typ, motiv, spr, zustand }
-  foto: '', kartenFoto: '', verlauf: [] };
+  foto: '', kartenFoto: '', verlauf: [], offen: false };
 function istA(kz){ return String(kz || '').indexOf('A:') === 0; }
 function kurz(kz){ return istA(kz) ? String(kz).slice(2) : String(kz || ''); }
 function sprA(s){ return SPR_A.indexOf(s) >= 0; }
@@ -312,7 +310,8 @@ $('wahl').addEventListener('click', function(ev){ if (ev.target.id === 'wahl') $
 // ---------- Ergebnisblatt ----------
 function tag(text, klasse, fn){ var t = document.createElement('button'); t.className = 'tag' + (klasse ? ' ' + klasse : ''); t.textContent = text; if (fn) t.addEventListener('click', fn); else t.classList.add('ohne'); $('bTags').appendChild(t); }
 function blattZeigen(){
-  var bl = $('blatt'); $('bTags').innerHTML = ''; $('bInfo').textContent = ''; $('bPreis').innerHTML = '';
+  var bl = $('blatt'); scharfAus();
+  if (!z.offen) { bl.classList.add('zu'); return; } $('bTags').innerHTML = ''; $('bInfo').textContent = ''; $('bPreis').innerHTML = '';
   var pruefen = z.modus === 'pruefen';
   $('bAkt').hidden = pruefen; $('bPruef').hidden = !pruefen;
   if (z.modus === 'produkt') return produktBlatt(bl);
@@ -368,6 +367,25 @@ function fotoAlsKatalogbild(k){ var a = z.k, foto = z.kartenFoto;
     api('fotobild', { set: a.set, nummer: k.nr, variante: a.va, sprache: a.spr, bild: foto.split(',')[1], ersetzen: false })
       .then(function(d){ if (d.setdaten) z.cache[a.set] = d.setdaten; z.kartenFoto = ''; meldung(d.text || 'Foto übernommen'); blattZeigen(); }).catch(function(e){ meldung(e.message, true); }); }); }
 
+// v2: Ergebnis schließen (✕, Griff antippen oder nach unten wischen) – Kamera wieder frei; nächster Scan öffnet es wieder
+function blattZu(){ z.offen = false; $('blatt').classList.add('zu'); scharfAus(); }
+function blattAuf(){ z.offen = true; }
+$('bZu').addEventListener('click', blattZu);
+$('bGriff').addEventListener('click', blattZu);
+(function(){ var y0 = null; var bl = $('blatt');
+  bl.addEventListener('touchstart', function(ev){ y0 = ev.touches[0].clientY; }, { passive: true });
+  bl.addEventListener('touchmove', function(ev){ if (y0 !== null && ev.touches[0].clientY - y0 > 70) { y0 = null; blattZu(); } }, { passive: true });
+  bl.addEventListener('touchend', function(){ y0 = null; }); })();
+// v2: „In Sammlung“ zweimal tippen (Schutz vor Fehlgriff)
+var scharf = null, scharfT = null;
+function scharfAus(){ clearTimeout(scharfT); if (scharf) scharf.classList.remove('scharf'); scharf = null; }
+function knopfDruck(btn){
+  if (btn.dataset.z === 'in Sammlung' && scharf !== btn) {
+    var alt = btn.textContent; scharfAus(); scharf = btn; btn.classList.add('scharf'); btn.textContent = 'Sicher? Nochmal tippen';
+    scharfT = setTimeout(function(){ if (scharf === btn) { scharfAus(); btn.textContent = alt; } }, 3000); return;
+  }
+  scharfAus(); aktion(btn.dataset.z);
+}
 // ---------- Speichern (Karten) ----------
 function aktion(ziel){ if (z.laeuft) return; if (z.modus === 'produkt') return ziel === 'loeschen' ? pLoeschen() : pSpeichern(ziel);
   var a = z.k, k = a && karteVon(a.set, a.nr); if (!k) return;
@@ -394,8 +412,8 @@ function vormerkungLoeschen(a, k){ var schl = a.set + '|' + k.nr + '|' + a.va + 
     if (c) c.exemplare = c.exemplare.map(function(x){ return x.s === schl && x.status === 'vorgemerkt' ? (rest > 0 ? Object.assign({}, x, { anzahl: rest }) : null) : x; }).filter(Boolean);
     meldung(d.text || 'Vormerkung gelöscht'); if (rest <= 0) vListeAbhaken(schl, 'geloescht');
   }).catch(function(e){ meldung(e.message, true); }).then(function(){ z.laeuft = false; blattZeigen(); }); }
-$('aHaupt').addEventListener('click', function(){ aktion(this.dataset.z); });
-$('aNeben').addEventListener('click', function(){ aktion(this.dataset.z); });
+$('aHaupt').addEventListener('click', function(){ knopfDruck(this); });
+$('aNeben').addEventListener('click', function(){ knopfDruck(this); });
 
 // ---------- Produkte ----------
 function pDaten(){ return (z.p && z.pcache[z.p.set]) || { produkte: [], exemplare: [] }; }
@@ -469,6 +487,7 @@ function verlaufMerken(eintrag){ z.verlauf = [eintrag].concat(z.verlauf.filter(f
 function verlaufZeigen(){ var v = $('verlauf'); v.innerHTML = '';
   z.verlauf.slice(0, 4).forEach(function(e){ var b = document.createElement('button'); b.setAttribute('aria-label', e.titel); if (e.foto) b.style.backgroundImage = 'url(' + e.foto + ')';
     b.addEventListener('click', function(){ z.modus = e.modus === 'produkt' ? 'produkt' : (z.modus === 'pruefen' ? 'pruefen' : 'karte'); sitzungZeigen();
+      blattAuf();
       if (e.modus === 'produkt') { z.p = Object.assign({}, e.p); z.foto = e.foto; } else { z.k = Object.assign({}, e.k); z.kartenFoto = e.foto; }
       blattZeigen(); }); v.appendChild(b); }); }
 
@@ -496,7 +515,7 @@ function ausloesen(){ if (z.laeuft) return; var v = $('vid');
   if (z.modus === 'produkt') return produktErkennen(verkleinern(v, v.videoWidth, v.videoHeight));
   var klein = ausschnitt(v, 0, 600), gross = ausschnitt(v, 0.1, 1000) || verkleinern(v, v.videoWidth, v.videoHeight);
   karteErkennen(gross, klein); }
-function karteErkennen(bild, klein){ laeuft(true); z.kartenFoto = klein || bild;
+function karteErkennen(bild, klein){ laeuft(true); blattAuf(); z.kartenFoto = klein || bild;
   api('erkennen', { bild: bild.split(',')[1], sprache_vorher: z.spr, hinweis_nummer: '' }).then(function(d){
     if (d.setdaten) z.cache[d.setdaten.set] = d.setdaten;
     var e = d.erkannt || {};
@@ -504,16 +523,15 @@ function karteErkennen(bild, klein){ laeuft(true); z.kartenFoto = klein || bild;
     if (e.hinweis) meldung(e.hinweis, true);
     var k = karteVon(z.k.set, z.k.nr);
     if (k) { verlaufMerken({ id: z.k.set + '|' + k.nr, modus: 'karte', k: Object.assign({}, z.k), foto: z.kartenFoto, titel: nameVon(k, z.k.spr) });
-      var schl = z.k.set + '|' + k.nr + '|' + (k.varianten.indexOf(z.k.va) >= 0 ? z.k.va : k.varianten[0]) + '|' + z.k.spr;
-      var r = exVon(z.k.set).filter(function(x){ return x.s === schl; }); ton(summe(r, 'in Sammlung') ? 'hast' : r.length ? 'vorg' : 'fehlt'); }
+    }
   }).catch(function(e){ meldung(e.message, true); z.k = null; }).then(function(){ laeuft(false); blattZeigen(); }); }
-function produktErkennen(bild){ laeuft(true); z.foto = bild;
+function produktErkennen(bild){ laeuft(true); blattAuf(); z.foto = bild;
   api('produkt', { op: 'erkennen', bild: bild.split(',')[1] }).then(function(d){
     var e = d.erkannt || {}; if (d.produktdaten) z.pcache[d.produktdaten.set] = d.produktdaten;
     z.p = { set: e.set || '', typ: e.typ || sp.get('ptyp') || 'Booster', motiv: e.motiv || '', spr: ALLE_SPR.indexOf(e.sprache) >= 0 ? e.sprache : z.spr, zustand: 'geöffnet', hinweis: e.hinweis || '' };
     if (e.hinweis) meldung(e.hinweis, true);
     if (z.p.set) { verlaufMerken({ id: 'p|' + Date.now(), modus: 'produkt', p: Object.assign({}, z.p), foto: bild, titel: z.p.motiv || z.p.typ });
-      var prod = pProdukt(); ton(!prod ? 'fehlt' : summe(pRows(prod, 'geöffnet'), 'in Sammlung') ? 'hast' : 'fehlt'); }
+    }
   }).catch(function(e){ meldung(e.message, true); z.p = null; }).then(function(){ laeuft(false); blattZeigen(); }); }
 $('ausloeser').addEventListener('click', ausloesen);
 $('kam').addEventListener('click', function(ev){ if (ev.target.closest('button') || ev.target.id === 'datei') return; if (strom) ausloesen(); });
@@ -556,7 +574,7 @@ function sucheZeigen(){ var kz = $('sSet').value, spr = $('sSpr').value, c = z.c
     e.textContent = summe(own, 'in Sammlung') ? 'hast du' : summe(own, 'vorgemerkt') ? 'vorgemerkt' : '';
     d.appendChild(b); d.appendChild(s2); d.appendChild(e);
     d.addEventListener('click', function(){ z.modus = z.modus === 'pruefen' ? 'pruefen' : 'karte'; z.k = { set: kz, nr: k.nr, va: k.varianten[0], spr: spr }; z.kartenFoto = '';
-      $('pSuche').hidden = true; sitzungZeigen(); blattZeigen(); });
+      $('pSuche').hidden = true; blattAuf(); sitzungZeigen(); blattZeigen(); });
     l.appendChild(d); }); }
 $('sSpr').addEventListener('change', function(){ setsFuellen($('sSet'), $('sSpr').value, ''); sucheLaden(); });
 $('sSet').addEventListener('change', sucheLaden);
@@ -574,7 +592,7 @@ function zeile(links, mitte, rechts, fn){ var d = document.createElement('div'),
   b.textContent = links; s.textContent = mitte; e.textContent = rechts; d.appendChild(b); d.appendChild(s); d.appendChild(e);
   d.addEventListener('click', function(){ if (!d.classList.contains('erledigt')) fn(d); }); $('lListe').appendChild(d); return d; }
 function karteOeffnen(kz, nr, va, spr){ return setLaden(kz).then(function(){ z.modus = z.modus === 'pruefen' ? 'pruefen' : 'karte'; z.k = { set: kz, nr: nr, va: va, spr: spr }; z.kartenFoto = '';
-  $('pListen').hidden = true; sitzungZeigen(); blattZeigen(); }); }
+  $('pListen').hidden = true; blattAuf(); sitzungZeigen(); blattZeigen(); }); }
 $('fKnopf').addEventListener('click', function(){ var kz = $('fSet').value, spr = $('fSpr').value; if (!kz) return; $('fKnopf').disabled = true; $('lSumme').textContent = 'Suche …';
   setLaden(kz).then(function(c){ var st = {}; c.exemplare.forEach(function(x){ st[x.s] = st[x.s] === 'in Sammlung' ? st[x.s] : x.status; });
     var fehlt = [], nV = 0, ges = 0; $('lListe').innerHTML = '';
