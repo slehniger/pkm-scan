@@ -196,7 +196,7 @@ select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-rad
   <div class="wahl" id="wahl" hidden><div class="box" id="wahlBox"></div></div>
   <div class="vergleich" id="vergleich" hidden><figure><img id="vFoto" alt=""><figcaption>Dein Foto</figcaption></figure><figure><img id="vKat" alt=""><figcaption>Katalog</figcaption></figure></div>
   <div class="meldung" id="meldung"></div>
-  <div class="version">Seite v31</div>
+  <div class="version">Seite v32</div>
 </div>
 
 <script>
@@ -276,7 +276,8 @@ function pLaden(kz, immer){ var c = z.pcache[kz]; if (!immer && c && c.zeit && D
   return api('produkt', { op: 'liste', set: kz }).then(function(d){ z.pcache[kz] = d.produktdaten; return d.produktdaten; }); }
 function karteVon(kz, nr){ var c = z.cache[kz]; if (!c) return null; for (var i = 0; i < c.karten.length; i++) if (c.karten[i].nr === nr) return c.karten[i]; return null; }
 function exVon(kz){ var c = z.cache[kz]; return c ? c.exemplare : []; }
-function nameVon(k, spr){ if (!k) return ''; var n = k.namen || {}; return (spr === 'DE' && k.name_de) || k.name_en || k.name_de || n[spr] || n.JP || ''; }
+// v32: Englische Karten → englischer Name, alle anderen (Deutsch, Asien, ES/FR/IT) → deutscher Name
+function nameVon(k, spr){ if (!k) return ''; var n = k.namen || {}; return spr === 'EN' ? (k.name_en || k.name_de || '') : (k.name_de || k.name_en || n[spr] || n.JP || n['ZH-T'] || n.KR || n['ZH-S'] || ''); }
 function bildQuelle(k, url, spr){ var b = k.bilder || {}, q = Object.keys(b).filter(function(s){ return b[s] === url && s !== spr; })[0]; return q || (url && url === k.bild_en ? 'EN' : url && url === k.bild_de ? 'DE' : ''); }
 function bildVon(k, spr){ if (!k) return ''; var b = k.bilder || {}; return b[spr] || (spr === 'DE' && k.bild_de) || k.bild_en || k.bild_de || ''; }
 
@@ -620,7 +621,7 @@ $('fKnopf').addEventListener('click', function(){ var kz = $('fSet').value, spr 
   setLaden(kz).then(function(c){ var st = {}; c.exemplare.forEach(function(x){ st[x.s] = st[x.s] === 'in Sammlung' ? st[x.s] : x.status; });
     var fehlt = [], nV = 0, ges = 0; $('lListe').innerHTML = '';
     c.karten.forEach(function(k){ k.varianten.forEach(function(va){ ges++; var s = st[kz + '|' + k.nr + '|' + va + '|' + spr]; if (s === 'vorgemerkt') nV++; else if (!s) fehlt.push([k, va]); }); });
-    fehlt.forEach(function(f){ zeile(kurz(kz) + ' ' + f[0].nr, f[0].name_de || f[0].name_en || nameVon(f[0], spr) || '–', f[1], function(){ karteOeffnen(kz, f[0].nr, f[1], spr); }); });
+    fehlt.forEach(function(f){ zeile(kurz(kz) + ' ' + f[0].nr, nameVon(f[0], spr) || '–', f[1], function(){ karteOeffnen(kz, f[0].nr, f[1], spr); }); });
     $('lSumme').textContent = fehlt.length ? fehlt.length + ' von ' + ges + ' Varianten fehlen in ' + spr + (nV ? ' · ' + nV + ' vorgemerkt' : '') : 'Komplett in ' + spr + ' (' + ges + ' Varianten)';
   }).catch(function(e){ meldung(e.message, true); }).then(function(){ $('fKnopf').disabled = false; }); });
 $('vKnopf').addEventListener('click', function(){ $('vKnopf').disabled = true; $('lSumme').textContent = 'Lade …';
