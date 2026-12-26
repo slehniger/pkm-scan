@@ -141,7 +141,8 @@ select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-rad
     <button class="chip ziel" id="cZiel">Vormerken</button>
     <button class="chip" id="cOrt">ohne Lagerort</button>
     <button class="chip" id="cSpr">DE</button>
-    <button class="chip licht" id="cLicht" hidden>Licht</button>
+    <button class="chip licht" id="cObj" hidden>Objektiv</button>
+    <button class="chip" id="cLicht" hidden>Licht</button>
   </div>
 
   <div class="blatt zu" id="blatt" aria-live="polite">
@@ -196,7 +197,7 @@ select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-rad
   <div class="wahl" id="wahl" hidden><div class="box" id="wahlBox"></div></div>
   <div class="vergleich" id="vergleich" hidden><figure><img id="vFoto" alt=""><figcaption>Dein Foto</figcaption></figure><figure><img id="vKat" alt=""><figcaption>Katalog</figcaption></figure></div>
   <div class="meldung" id="meldung"></div>
-  <div class="version">Seite v32</div>
+  <div class="version">Seite v33</div>
 </div>
 
 <script>
@@ -517,10 +518,42 @@ function verlaufZeigen(){ var v = $('verlauf'); v.innerHTML = '';
 
 // ---------- Erkennen ----------
 var strom = null;
+// v33: festes Objektiv statt automatischem Wechsel (Mehrkamera-Handys springen sonst beim Ausrichten zwischen Haupt- und Makro/Ultraweitwinkel)
+var kameras = [];
+function objName(l){ var x = String(l || '').toLowerCase();
+  if (/front|vorder|user|selfie/.test(x)) return '';
+  if (/triple|dual|duo/.test(x)) return 'Automatisch wechselnd (kann springen)';
+  if (/ultra|weitwinkel.*ultra|ultraweit/.test(x)) return 'Ultraweitwinkel';
+  if (/tele/.test(x)) return 'Tele';
+  if (/^back camera$|^rückseitige kamera$|^rückkamera$/.test(x.trim())) return 'Hauptkamera';
+  return l || 'Kamera'; }
+function kamerasLesen(){ if (!navigator.mediaDevices.enumerateDevices) return Promise.resolve();
+  return navigator.mediaDevices.enumerateDevices().then(function(l){
+    kameras = l.filter(function(d){ return d.kind === 'videoinput' && objName(d.label); })
+      .map(function(d, i){ var n = objName(d.label); return { id: d.deviceId, label: d.label, name: n === d.label || n === 'Kamera' ? 'Rückkamera ' + (i + 1) + (d.label ? ' (' + d.label + ')' : '') : n }; });
+    $('cObj').hidden = kameras.length < 2 && !zoomStufen().length; objChip(); }).catch(function(){}); }
+function zoomCap(){ try { return strom.getVideoTracks()[0].getCapabilities().zoom || null; } catch (e) { return null; } }
+function zoomStufen(){ var c = zoomCap(); if (!c || !(c.max > c.min)) return []; return [1, 1.5, 2, 2.5, 3].filter(function(f){ return f >= c.min - 0.01 && f <= c.max + 0.01; }); }
+function zoomSetzen(f){ if (!strom || !zoomCap()) return; strom.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: f }] }).catch(function(){}); }
+function objChip(){ var id = sp.get('n_kamera') || '', k = kameras.filter(function(x){ return x.id === id; })[0], zf = Number(sp.get('n_zoom')) || 0;
+  $('cObj').textContent = (k ? k.name.replace(/ \(.*$/, '').replace('Automatisch wechselnd (kann springen)', 'Auto') : 'Objektiv: Auto') + (zf > 1 ? ' ' + zf + '×' : ''); }
 function kameraStarten(){ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('keine Kamera'));
-  return navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } } }).then(function(s){
+  if (strom) { strom.getTracks().forEach(function(t){ t.stop(); }); strom = null; }
+  var id = sp.get('n_kamera') || '', groesse = { width: { ideal: 1920 }, height: { ideal: 1440 } };
+  var mit = function(v){ return navigator.mediaDevices.getUserMedia({ audio: false, video: Object.assign(v, groesse) }); };
+  var p = id ? mit({ deviceId: { exact: id } }).catch(function(){ sp.set('n_kamera', ''); return mit({ facingMode: { ideal: 'environment' } }); }) : mit({ facingMode: { ideal: 'environment' } });
+  return p.then(function(s){
     strom = s; $('vid').srcObject = s; $('vid').play().catch(function(){});
-    try { var cap = s.getVideoTracks()[0].getCapabilities(); if (cap.torch) $('cLicht').hidden = false; } catch (e) {} }); }
+    try { var cap = s.getVideoTracks()[0].getCapabilities(); $('cLicht').hidden = !cap.torch; } catch (e) {}
+    var zf = Number(sp.get('n_zoom')) || 0; if (zf > 1) zoomSetzen(zf);
+    return kamerasLesen(); }); }
+$('cObj').addEventListener('click', function(){ var id = sp.get('n_kamera') || '', zf = Number(sp.get('n_zoom')) || 1;
+  var e = [{ text: 'Automatisch (Handy entscheidet)', akt: !id, klein: 'kann beim Ausrichten springen', fn: function(){ sp.set('n_kamera', ''); kameraStarten().catch(function(e){ meldung(e.message, true); }); } }]
+    .concat(kameras.map(function(k){ return { text: k.name, akt: k.id === id, klein: k.name === 'Hauptkamera' ? 'empfohlen – springt nicht; ca. 20–25 cm Abstand, dazu 2×' : '',
+      fn: function(){ sp.set('n_kamera', k.id); lichtAn = false; kameraStarten().catch(function(e){ meldung(e.message, true); }); } }; }))
+    .concat(zoomStufen().map(function(f){ return { text: 'Zoom ' + String(f).replace('.', ',') + '×', akt: Math.abs(f - zf) < 0.01, klein: f === 1 ? 'kein Zoom' : 'Karte wirkt größer, mehr Abstand möglich',
+      fn: function(){ sp.set('n_zoom', String(f)); zoomSetzen(f); objChip(); } }; }));
+  wahlListe('Objektiv', 'Ein festes Objektiv verhindert, dass das Bild beim Ausrichten springt.', e); });
 var lichtAn = false;
 $('cLicht').addEventListener('click', function(){ if (!strom) return; lichtAn = !lichtAn; strom.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: lichtAn }] }).catch(function(){}); });
 document.addEventListener('visibilitychange', function(){ if (!document.hidden && strom) { var t = strom.getVideoTracks()[0]; if (!t || t.readyState === 'ended') kameraStarten().catch(function(){}); else $('vid').play().catch(function(){}); } });
