@@ -21,9 +21,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* Kamera im Vollbild */
 .kam{position:absolute;inset:0;background:#070A18;touch-action:manipulation}
 .kam video,.kam img.stand{width:100%;height:100%;object-fit:cover;display:block}
-.rahmen{position:absolute;left:50%;top:31%;width:50%;aspect-ratio:63/88;transform:translate(-50%,-50%);border:2px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.25);pointer-events:none}
+:root{--ro:calc(140px + env(safe-area-inset-top,0px));--rh:min(calc(50vw * 88 / 63), max(170px, calc(100vh - 500px)))}
+.rahmen{position:absolute;left:50%;top:var(--ro);height:var(--rh);width:auto;aspect-ratio:63/88;transform:translateX(-50%);border:2px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.25);pointer-events:none}
 body.m-produkt .rahmen{display:none}
-.ersatz{position:absolute;left:0;right:0;top:calc(31% + 35vw + 22px);display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 24px;text-align:center;color:var(--mt);font-size:14px}
+.ersatz{position:absolute;left:0;right:0;top:calc(var(--ro) + var(--rh) + 22px);display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 24px;text-align:center;color:var(--mt);font-size:14px}
 .ersatz button{max-width:100%;white-space:nowrap;font-size:18px;font-weight:700;padding:14px 26px;border-radius:999px;border:0;background:rgba(255,255,255,.88);color:#141A33}
 .laden{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(7,10,24,.45);font-size:18px;font-weight:600}
 .laden.an{display:flex}
@@ -198,7 +199,7 @@ select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-rad
   <div class="wahl" id="wahl" hidden><div class="box" id="wahlBox"></div></div>
   <div class="vergleich" id="vergleich" hidden><figure><img id="vFoto" alt=""><figcaption>Dein Foto</figcaption></figure><figure><img id="vKat" alt=""><figcaption>Katalog</figcaption></figure></div>
   <div class="meldung" id="meldung"></div>
-  <div class="version">Seite v34</div>
+  <div class="version">Seite v35</div>
 </div>
 
 <script>
