@@ -23,7 +23,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .kam video,.kam img.stand{width:100%;height:100%;object-fit:cover;display:block}
 :root{--ro:calc(140px + env(safe-area-inset-top,0px));--rh:min(calc(50vw * 88 / 63), max(170px, calc(100vh - 500px)))}
 .rahmen{position:absolute;left:50%;top:var(--ro);height:var(--rh);width:auto;aspect-ratio:63/88;transform:translateX(-50%);border:2px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.25);pointer-events:none}
-body.m-produkt .rahmen{display:none}
+/* v37: eigener, größerer Rahmen für Produkte (Booster hoch, Boxen quer passen beide hinein) */
+body.m-produkt .rahmen{aspect-ratio:auto;width:min(84vw,calc(100% - 40px));height:min(calc(84vw * 1.15), max(200px, calc(100vh - 140px - 132px - 40px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))));border-style:dashed}
+body.m-produkt .rahmen::after{content:'Produkt in den Rahmen';position:absolute;left:0;right:0;bottom:-26px;text-align:center;font-size:13px;color:rgba(255,255,255,.8);text-shadow:0 1px 3px #000}
 .ersatz{position:absolute;left:0;right:0;top:calc(var(--ro) + var(--rh) + 22px);display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 24px;text-align:center;color:var(--mt);font-size:14px}
 .ersatz button{max-width:100%;white-space:nowrap;font-size:18px;font-weight:700;padding:14px 26px;border-radius:999px;border:0;background:rgba(255,255,255,.88);color:#141A33}
 .laden{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(7,10,24,.45);font-size:18px;font-weight:600}
@@ -200,7 +202,7 @@ select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-rad
   <div class="wahl" id="wahl" hidden><div class="box" id="wahlBox"></div></div>
   <div class="vergleich" id="vergleich" hidden><figure><img id="vFoto" alt=""><figcaption>Dein Foto</figcaption></figure><figure><img id="vKat" alt=""><figcaption>Katalog</figcaption></figure></div>
   <div class="meldung" id="meldung"></div>
-  <div class="version">Seite v36</div>
+  <div class="version">Seite v37</div>
 </div>
 
 <script>
@@ -573,7 +575,7 @@ function ausschnitt(v, rand, breite){ try { var kb = $('kam').getBoundingClientR
 function laeuft(an){ z.laeuft = an; $('laden').className = 'laden' + (an ? ' an' : ''); $('ausloeser').className = 'ausloeser' + (an ? ' laeuft' : ''); }
 function ausloesen(){ if (z.laeuft) return; var v = $('vid');
   if (!strom || !v.videoWidth) return $('datei').click();
-  if (z.modus === 'produkt') return produktErkennen(verkleinern(v, v.videoWidth, v.videoHeight));
+  if (z.modus === 'produkt') return produktErkennen(ausschnitt(v, 0.03, 1280) || verkleinern(v, v.videoWidth, v.videoHeight));
   var klein = ausschnitt(v, 0, 600), gross = ausschnitt(v, 0.1, 1000) || verkleinern(v, v.videoWidth, v.videoHeight);
   karteErkennen(gross, klein); }
 function karteErkennen(bild, klein){ laeuft(true); blattAuf(); z.kartenFoto = klein || bild;
@@ -600,7 +602,7 @@ $('fotoKnopf').addEventListener('click', function(ev){ ev.stopPropagation(); $('
 $('datei').addEventListener('change', function(){ var f = this.files && this.files[0]; if (!f) return; var img = new Image(), url = URL.createObjectURL(f);
   img.onload = function(){ var d = verkleinern(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(url); if (z.modus === 'produkt') produktErkennen(d); else karteErkennen(d, verkleinern(img, img.naturalWidth, img.naturalHeight, 600)); };
   img.src = url; this.value = ''; });
-$('modi').addEventListener('click', function(ev){ var b = ev.target.closest('button'); if (!b) return; z.modus = b.getAttribute('data-m'); sp.set('n_modus', z.modus); sitzungZeigen(); blattZeigen(); });
+$('modi').addEventListener('click', function(ev){ var b = ev.target.closest('button'); if (!b) return; z.modus = b.getAttribute('data-m'); sp.set('n_modus', z.modus); if (z.modus === 'produkt' && !z.p) z.offen = false; sitzungZeigen(); blattZeigen(); });
 $('bBild').addEventListener('click', function(){ var f = z.modus === 'produkt' ? z.foto : z.kartenFoto; if (!f && !$('bBild').src) return;
   $('vFoto').src = f || ''; $('vKat').src = $('bBild').src || ''; $('vergleich').hidden = false; });
 $('vergleich').addEventListener('click', function(){ $('vergleich').hidden = true; });
