@@ -21,10 +21,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* Kamera im Vollbild */
 .kam{position:absolute;inset:0;background:#070A18;touch-action:manipulation}
 .kam video,.kam img.stand{width:100%;height:100%;object-fit:cover;display:block}
-:root{--ro:calc(140px + env(safe-area-inset-top,0px));--rh:min(calc(50vw * 88 / 63), max(170px, calc(100vh - 500px)))}
+:root{--ro:calc(140px + env(safe-area-inset-top,0px));--frei:calc(100vh - 140px - 132px - 34px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));--rh:min(calc(60vw * 88 / 63), max(180px, var(--frei)))}
+@supports (height:100dvh){:root{--frei:calc(100dvh - 140px - 132px - 34px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}}
 .rahmen{position:absolute;left:50%;top:var(--ro);height:var(--rh);width:auto;aspect-ratio:63/88;transform:translateX(-50%);border:2px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.25);pointer-events:none}
 /* v37: eigener, größerer Rahmen für Produkte (Booster hoch, Boxen quer passen beide hinein) */
-body.m-produkt .rahmen{aspect-ratio:auto;width:min(84vw,calc(100% - 40px));height:min(calc(84vw * 1.15), max(200px, calc(100vh - 140px - 132px - 40px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))));border-style:dashed}
+body.m-produkt .rahmen{aspect-ratio:auto;width:min(84vw,calc(100% - 40px));height:min(calc(84vw * 1.15), max(200px, var(--frei)));border-style:dashed}
 body.m-produkt .rahmen::after{content:'Produkt in den Rahmen';position:absolute;left:0;right:0;bottom:-26px;text-align:center;font-size:13px;color:rgba(255,255,255,.8);text-shadow:0 1px 3px #000}
 .ersatz{position:absolute;left:0;right:0;top:calc(var(--ro) + var(--rh) + 22px);display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 24px;text-align:center;color:var(--mt);font-size:14px}
 .ersatz button{max-width:100%;white-space:nowrap;font-size:18px;font-weight:700;padding:14px 26px;border-radius:999px;border:0;background:rgba(255,255,255,.88);color:#141A33}
@@ -202,7 +203,7 @@ select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-rad
   <div class="wahl" id="wahl" hidden><div class="box" id="wahlBox"></div></div>
   <div class="vergleich" id="vergleich" hidden><figure><img id="vFoto" alt=""><figcaption>Dein Foto</figcaption></figure><figure><img id="vKat" alt=""><figcaption>Katalog</figcaption></figure></div>
   <div class="meldung" id="meldung"></div>
-  <div class="version">Seite v37</div>
+  <div class="version">Seite v38</div>
 </div>
 
 <script>
