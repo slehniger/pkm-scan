@@ -203,7 +203,7 @@ select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-rad
   <div class="wahl" id="wahl" hidden><div class="box" id="wahlBox"></div></div>
   <div class="vergleich" id="vergleich" hidden><figure><img id="vFoto" alt=""><figcaption>Dein Foto</figcaption></figure><figure><img id="vKat" alt=""><figcaption>Katalog</figcaption></figure></div>
   <div class="meldung" id="meldung"></div>
-  <div class="version">Seite v38</div>
+  <div class="version">Seite v39</div>
 </div>
 
 <script>
@@ -229,13 +229,14 @@ function meldung(t, fehler){ var el = $('meldung'); el.textContent = t; el.class
   clearTimeout(meldung.t); meldung.t = setTimeout(function(){ el.className = 'meldung'; }, fehler ? 5000 : 2600); }
 function api(aktion, daten){
   var body = Object.assign({ k: SCHLUESSEL, g: GERAET, gname: GERAET_NAME, aktion: aktion }, daten || {});
-  return fetch(API, { method: 'POST', body: new URLSearchParams({ d: JSON.stringify(body) }) }).then(function(r){ return r.text().then(function(t){
+  var ac = window.AbortController ? new AbortController() : null, uhr = ac ? setTimeout(function(){ ac.abort(); }, 60000) : 0;
+  return fetch(API, { method: 'POST', body: new URLSearchParams({ d: JSON.stringify(body) }), signal: ac ? ac.signal : undefined }).then(function(r){ clearTimeout(uhr); return r.text().then(function(t){
     var d; try { d = JSON.parse(t); } catch (e) { throw new Error('Antwort nicht lesbar (HTTP ' + r.status + ')'); }
     if (Array.isArray(d)) d = d[0] || {};
     if (!d.ok) throw new Error(d.fehler || ('HTTP ' + r.status));
     if (d.bild_link && d.bild_link.quelle) bildMerken(d.bild_link.quelle, d.bild_link.url, d.bild_link.zeit);
     if (d.setdaten && d.setdaten.set) d.setdaten.zeit = Date.now();
-    return d; }); }, function(e){ throw new Error('Keine Verbindung zu n8n (' + (e && e.message || 'Netzwerk') + ')'); });
+    return d; }); }, function(e){ clearTimeout(uhr); if (e && e.name === 'AbortError') throw new Error('n8n antwortet nicht (60 s) – bitte in n8n unter Executions nachsehen'); throw new Error('Keine Verbindung zu n8n (' + (e && e.message || 'Netzwerk') + ')'); });
 }
 // ---------- Zustand ----------
 var SPR_W = ['DE', 'EN', 'ES', 'FR', 'IT'], SPR_A = ['JP', 'KR', 'ZH-T', 'ZH-S'], ALLE_SPR = SPR_W.concat(SPR_A);
@@ -375,6 +376,7 @@ function blattBauen(){
   if (z.ziel === 'in Sammlung') { $('aHaupt').textContent = txtS; $('aHaupt').dataset.z = 'in Sammlung'; $('aNeben').textContent = nV ? 'Vormerkung löschen' : 'Vormerken'; $('aNeben').dataset.z = nV ? 'loeschen' : 'vorgemerkt'; }
   else { $('aHaupt').textContent = nV ? 'Vormerkung löschen' : 'Vormerken'; $('aHaupt').dataset.z = nV ? 'loeschen' : 'vorgemerkt'; $('aNeben').textContent = txtS; $('aNeben').dataset.z = 'in Sammlung'; }
   $('aHaupt').classList.toggle('weg', $('aHaupt').dataset.z === 'loeschen'); $('aNeben').classList.toggle('weg', $('aNeben').dataset.z === 'loeschen');
+  if (z.laeuft) $('aHaupt').textContent = 'Speichert …';
 }
 function varianteWahl(){ var a = z.k, k = karteVon(a.set, a.nr); if (!k) return;
   var ex = exVon(a.set), pr = a.set + '|' + k.nr + '|';
@@ -411,7 +413,7 @@ function knopfDruck(btn){
     var alt = btn.textContent; scharfAus(); scharf = btn; btn.classList.add('scharf'); btn.textContent = 'Sicher? Nochmal tippen';
     scharfT = setTimeout(function(){ if (scharf === btn) { scharfAus(); btn.textContent = alt; } }, 3000); return;
   }
-  scharfAus(); aktion(btn.dataset.z);
+  scharfAus(); if (btn.dataset.z === 'setwahl') return pSetWahl(); if (!btn.dataset.z) return; aktion(btn.dataset.z);
 }
 // ---------- Speichern (Karten) ----------
 function aktion(ziel){ if (z.laeuft) return; if (z.modus === 'produkt') return ziel === 'loeschen' ? pLoeschen() : pSpeichern(ziel);
@@ -425,21 +427,21 @@ function aktion(ziel){ if (z.laeuft) return; if (z.modus === 'produkt') return z
   var r = Promise.resolve(true);
   if (ziel === 'vorgemerkt' && nS) r = frage('Schon in Sammlung (' + nS + '×)', 'Trotzdem ein weiteres vormerken?', 'Weiteres vormerken');
   else if (ziel === 'in Sammlung' && !nV && nS) r = frage('Schon in Sammlung (' + nS + '×)', 'Anzahl auf ' + (nS + 1) + ' erhöhen?', 'Auf ' + (nS + 1) + ' erhöhen');
-  r.then(function(ok){ if (!ok) return; z.laeuft = true; blattZeigen();
+  r.then(function(ok){ if (!ok) return; laeuft(true); blattZeigen();
     api('speichern', daten).then(function(d){ var c = z.cache[a.set], pf = a.set + '|' + k.nr + '|';
       if (c) c.exemplare = c.exemplare.filter(function(x){ return x.s.indexOf(pf) !== 0; }).concat(d.exemplare || []);
       meldung(d.text || 'Gespeichert', !!d.konflikt);
       if (!d.konflikt && ziel === 'in Sammlung') seiteWeiter();
       if (!d.konflikt) z.klein = true;
       vListeAbhaken(schl, ziel);
-    }).catch(function(e){ meldung(e.message, true); }).then(function(){ z.laeuft = false; blattZeigen(); }); }); }
+    }).catch(function(e){ meldung(e.message, true); }).then(function(){ laeuft(false); blattZeigen(); }); }); }
 function seiteWeiter(){ if (z.auto && /^\d+$/.test(z.seite)) { z.seite = String(Number(z.seite) + 1); sp.set('seite', z.seite); sitzungZeigen(); } }
-function vormerkungLoeschen(a, k){ var schl = a.set + '|' + k.nr + '|' + a.va + '|' + a.spr; z.laeuft = true; blattZeigen();
+function vormerkungLoeschen(a, k){ var schl = a.set + '|' + k.nr + '|' + a.va + '|' + a.spr; laeuft(true); blattZeigen();
   api('besitz', { liste: 'loeschen', set: a.set, nummer: k.nr, variante: a.va, sprache: a.spr }).then(function(d){
     var rest = d.entfernt ? Number(d.entfernt.rest) || 0 : 0, c = z.cache[a.set];
     if (c) c.exemplare = c.exemplare.map(function(x){ return x.s === schl && x.status === 'vorgemerkt' ? (rest > 0 ? Object.assign({}, x, { anzahl: rest }) : null) : x; }).filter(Boolean);
     meldung(d.text || 'Vormerkung gelöscht'); z.klein = true; if (rest <= 0) vListeAbhaken(schl, 'geloescht');
-  }).catch(function(e){ meldung(e.message, true); }).then(function(){ z.laeuft = false; blattZeigen(); }); }
+  }).catch(function(e){ meldung(e.message, true); }).then(function(){ laeuft(false); blattZeigen(); }); }
 $('aHaupt').addEventListener('click', function(){ knopfDruck(this); });
 $('aNeben').addEventListener('click', function(){ knopfDruck(this); });
 
@@ -452,7 +454,10 @@ function produktBlatt(bl){
   var p = z.p; if (!p) { bl.classList.add('zu'); return; }
   bl.classList.remove('zu');
   if (!p.set) { bl.className = 'blatt gb'; $('bStatus').textContent = 'Set wählen'; $('bKlein').textContent = p.hinweis || ''; $('bName').textContent = motivNorm(p.motiv) || '';
-    tag('Set wählen', 'haupt', pSetWahl); bildZeigen(z.foto); $('aHaupt').disabled = $('aNeben').disabled = true; return; }
+    tag('Set wählen', 'haupt', pSetWahl); bildZeigen(z.foto);
+    hinweis('⚠ <b>Set nicht erkannt</b> – bitte zuerst das Set wählen, danach kannst du vormerken oder in die Sammlung legen.');
+    $('aHaupt').disabled = false; $('aHaupt').textContent = 'Set wählen'; $('aHaupt').dataset.z = 'setwahl'; $('aHaupt').classList.remove('weg');
+    $('aNeben').disabled = true; $('aNeben').textContent = 'In Sammlung'; $('aNeben').dataset.z = ''; $('aNeben').classList.remove('weg'); return; }
   var prod = pProdukt(), rows = pRows(prod, p.zustand), nV = summe(rows, 'vorgemerkt'), nS = summe(rows, 'in Sammlung');
   bl.className = 'blatt ' + (nS ? 'rt' : nV ? 'gb' : 'gr');
   $('bStatus').textContent = !prod ? 'Neu' : nS ? 'Hast du' : nV ? 'Vorgemerkt' : 'Fehlt';
@@ -470,6 +475,7 @@ function produktBlatt(bl){
   if (z.ziel === 'in Sammlung') { $('aHaupt').textContent = txtS; $('aHaupt').dataset.z = 'in Sammlung'; $('aNeben').textContent = nV ? 'Vormerkung löschen' : 'Vormerken'; $('aNeben').dataset.z = nV ? 'loeschen' : 'vorgemerkt'; }
   else { $('aHaupt').textContent = nV ? 'Vormerkung löschen' : 'Vormerken'; $('aHaupt').dataset.z = nV ? 'loeschen' : 'vorgemerkt'; $('aNeben').textContent = txtS; $('aNeben').dataset.z = 'in Sammlung'; }
   $('aHaupt').classList.toggle('weg', $('aHaupt').dataset.z === 'loeschen'); $('aNeben').classList.toggle('weg', $('aNeben').dataset.z === 'loeschen');
+  if (z.laeuft) $('aHaupt').textContent = 'Speichert …';
 }
 function pTypWahl(){ wahlListe('Typ', '', TYPEN.map(function(t){ return { text: t, akt: t === z.p.typ, fn: function(){ z.p.typ = t; sp.set('ptyp', t); blattZeigen(); } }; })); }
 function pZustandWahl(){ var prod = pProdukt();
@@ -484,7 +490,8 @@ function pMotivWahl(){ var box = $('wahlBox'); box.innerHTML = ''; wahlKopf(box,
   knopf(box, 'Übernehmen', function(){ z.p.motiv = motivNorm(inp.value); blattZeigen(); }, 'ja'); $('wahl').hidden = false; }
 function pSetWahl(){ setAuswahl(z.p.spr, function(kz){ z.p.set = kz; if (sprA(z.p.spr) !== istA(kz)) z.p.spr = istA(kz) ? 'JP' : 'DE';
   pLaden(kz).then(blattZeigen).catch(function(e){ meldung(e.message, true); }); blattZeigen(); }); }
-function pSpeichern(ziel){ var p = z.p; if (!p || !p.set) return;
+function pSpeichern(ziel){ var p = z.p; if (!p) return meldung('Erst ein Produkt fotografieren', true);
+  if (!p.set) { meldung('Erst das Set wählen', true); return pSetWahl(); }
   var prod = pProdukt(), rows = pRows(prod, p.zustand), nV = summe(rows, 'vorgemerkt'), nS = summe(rows, 'in Sammlung');
   var stand = rows.length ? rows.map(function(x){ return x.status + ':' + (x.anzahl || 1); }).sort().join('|') : 'leer';
   var d0 = { op: 'speichern', set: p.set, typ: p.typ, motiv: motivNorm(p.motiv), sprache: p.spr, zustand: p.zustand, ziel: ziel, stand: stand };
@@ -494,15 +501,15 @@ function pSpeichern(ziel){ var p = z.p; if (!p || !p.set) return;
   if (!prod) r = frage('Neues Produkt anlegen?', kurz(p.set) + ' · ' + p.typ + ' · ' + (motivNorm(p.motiv) || 'ohne Motiv') + ' · ' + p.spr + ' (' + p.zustand + ')', 'Anlegen', z.foto);
   else if (ziel === 'vorgemerkt' && nS) r = frage('Schon in Sammlung (' + nS + '×)', 'Trotzdem ein weiteres vormerken?', 'Weiteres vormerken');
   else if (ziel === 'in Sammlung' && !nV && nS) r = frage('Schon in Sammlung (' + nS + '×)', 'Anzahl erhöhen?', 'Auf ' + (nS + 1) + ' erhöhen');
-  r.then(function(ok){ if (!ok) return; z.laeuft = true; blattZeigen();
+  r.then(function(ok){ if (!ok) return; laeuft(true); blattZeigen();
     api('produkt', d0).then(function(d){ if (d.produktdaten) z.pcache[p.set] = d.produktdaten; meldung(d.text || 'Gespeichert', !!d.konflikt || /nicht gespeichert/.test(d.text || ''));
       if (!d.konflikt && ziel === 'in Sammlung') seiteWeiter();
       if (!d.konflikt && !/nicht gespeichert/.test(d.text || '')) z.klein = true; })
-      .catch(function(e){ meldung(e.message, true); }).then(function(){ z.laeuft = false; blattZeigen(); }); }); }
-function pLoeschen(){ var p = z.p; z.laeuft = true; blattZeigen();
+      .catch(function(e){ meldung(e.message, true); }).then(function(){ laeuft(false); blattZeigen(); }); }); }
+function pLoeschen(){ var p = z.p; laeuft(true); blattZeigen();
   api('produkt', { op: 'loeschen', set: p.set, typ: p.typ, motiv: motivNorm(p.motiv), sprache: p.spr, zustand: p.zustand })
     .then(function(d){ if (d.produktdaten) z.pcache[p.set] = d.produktdaten; meldung(d.text || 'Vormerkung gelöscht'); z.klein = true; })
-    .catch(function(e){ meldung(e.message, true); }).then(function(){ z.laeuft = false; blattZeigen(); }); }
+    .catch(function(e){ meldung(e.message, true); }).then(function(){ laeuft(false); blattZeigen(); }); }
 
 // ---------- Set-Auswahl (nach Sprachgruppe) ----------
 function setAuswahl(spr, fertig){ var box = $('wahlBox'); box.innerHTML = ''; wahlKopf(box, 'Set wählen', sprA(spr) ? 'Asien-Sets' : 'West-Sets');
