@@ -203,7 +203,7 @@ select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-rad
   <div class="wahl" id="wahl" hidden><div class="box" id="wahlBox"></div></div>
   <div class="vergleich" id="vergleich" hidden><figure><img id="vFoto" alt=""><figcaption>Dein Foto</figcaption></figure><figure><img id="vKat" alt=""><figcaption>Katalog</figcaption></figure></div>
   <div class="meldung" id="meldung"></div>
-  <div class="version">Seite v39</div>
+  <div class="version">Seite v40</div>
 </div>
 
 <script>
@@ -242,7 +242,7 @@ function api(aktion, daten){
 var SPR_W = ['DE', 'EN', 'ES', 'FR', 'IT'], SPR_A = ['JP', 'KR', 'ZH-T', 'ZH-S'], ALLE_SPR = SPR_W.concat(SPR_A);
 var SPRACHE = { DE: 'Deutsch', EN: 'Englisch', ES: 'Spanisch', FR: 'Französisch', IT: 'Italienisch', JP: 'Japanisch', KR: 'Koreanisch', 'ZH-T': 'Chinesisch (trad.)', 'ZH-S': 'Chinesisch (vereinf.)' };
 var TYPEN = ['Booster', 'Sleeved Booster', 'Blister', 'Booster Bundle', 'Display', 'Elite Trainer Box', 'Kollektion', 'Tin', 'Sonstiges'];
-var ZUSTAENDE = ['geöffnet', 'versiegelt', 'leere Hülle'];
+var ZUSTAENDE = ['leere Hülle', 'geöffnet', 'versiegelt'];   // v40: Voreinstellung „leere Hülle“
 var VARIANTEN = ['Normal', 'Reverse Holo', 'Holo', 'Pokéball', 'Masterball', 'Energie', 'Cosmos Holo', '1st Edition', 'Promo'];
 var FRISCH = 5 * 60000;
 var z = { modus: sp.get('n_modus') || 'karte', ziel: sp.get('n_ziel') || 'vorgemerkt', ort: sp.get('lagerort') || '', seite: sp.get('seite') || '', auto: sp.get('n_auto') === '1',
@@ -599,7 +599,7 @@ function karteErkennen(bild, klein){ laeuft(true); blattAuf(); z.kartenFoto = kl
 function produktErkennen(bild){ laeuft(true); blattAuf(); z.foto = bild;
   api('produkt', { op: 'erkennen', bild: bild.split(',')[1] }).then(function(d){
     var e = d.erkannt || {}; if (d.produktdaten) z.pcache[d.produktdaten.set] = d.produktdaten;
-    z.p = { set: e.set || '', typ: e.typ || sp.get('ptyp') || 'Booster', motiv: e.motiv || '', spr: ALLE_SPR.indexOf(e.sprache) >= 0 ? e.sprache : z.spr, zustand: 'geöffnet', hinweis: e.hinweis || '' };
+    z.p = { set: e.set || '', typ: e.typ || sp.get('ptyp') || 'Booster', motiv: e.motiv || '', spr: ALLE_SPR.indexOf(e.sprache) >= 0 ? e.sprache : z.spr, zustand: 'leere Hülle', hinweis: e.hinweis || '' };
     if (e.hinweis) meldung(e.hinweis, true);
     if (z.p.set) { verlaufMerken({ id: 'p|' + Date.now(), modus: 'produkt', p: Object.assign({}, z.p), foto: bild, titel: z.p.motiv || z.p.typ });
     }
