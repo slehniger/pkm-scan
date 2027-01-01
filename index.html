@@ -118,6 +118,7 @@ select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-rad
 .wahl .box b{display:block;font-size:17px;margin-bottom:4px}
 .wahl .box p{margin:0 0 10px;color:var(--mt);font-size:14px}
 .wahl .box img{display:block;max-height:28vh;max-width:60%;margin:0 auto 10px;border-radius:8px}
+.wahl .box .gruppe{margin:14px 0 0;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mt)}
 .wahl .box .opt{display:flex;justify-content:space-between;width:100%;font-size:17px;padding:13px;margin-top:8px;border-radius:14px;border:1px solid var(--ln);background:var(--fl2);text-align:left}
 .wahl .box .opt small{color:var(--mt);font-size:13px}
 .wahl .box .opt.akt{border:2px solid var(--ak);font-weight:700}
@@ -203,7 +204,7 @@ select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-rad
   <div class="wahl" id="wahl" hidden><div class="box" id="wahlBox"></div></div>
   <div class="vergleich" id="vergleich" hidden><figure><img id="vFoto" alt=""><figcaption>Dein Foto</figcaption></figure><figure><img id="vKat" alt=""><figcaption>Katalog</figcaption></figure></div>
   <div class="meldung" id="meldung"></div>
-  <div class="version">Seite v40</div>
+  <div class="version">Seite v41</div>
 </div>
 
 <script>
@@ -454,8 +455,8 @@ function produktBlatt(bl){
   var p = z.p; if (!p) { bl.classList.add('zu'); return; }
   bl.classList.remove('zu');
   if (!p.set) { bl.className = 'blatt gb'; $('bStatus').textContent = 'Set wählen'; $('bKlein').textContent = p.hinweis || ''; $('bName').textContent = motivNorm(p.motiv) || '';
-    tag('Set wählen', 'haupt', pSetWahl); bildZeigen(z.foto);
-    hinweis('⚠ <b>Set nicht erkannt</b> – bitte zuerst das Set wählen, danach kannst du vormerken oder in die Sammlung legen.');
+    tag('Set wählen', 'haupt', pSetWahl); tag(p.typ, '', pTypWahl); tag(p.spr, '', pSprWahl); bildZeigen(z.foto);
+    hinweis('⚠ <b>Set nicht erkannt</b> – erst Sprache prüfen (die Set-Liste richtet sich danach), dann das Set wählen. Danach kannst du vormerken oder in die Sammlung legen.');
     $('aHaupt').disabled = false; $('aHaupt').textContent = 'Set wählen'; $('aHaupt').dataset.z = 'setwahl'; $('aHaupt').classList.remove('weg');
     $('aNeben').disabled = true; $('aNeben').textContent = 'In Sammlung'; $('aNeben').dataset.z = ''; $('aNeben').classList.remove('weg'); return; }
   var prod = pProdukt(), rows = pRows(prod, p.zustand), nV = summe(rows, 'vorgemerkt'), nS = summe(rows, 'in Sammlung');
@@ -483,11 +484,24 @@ function pZustandWahl(){ var prod = pProdukt();
     return { text: x, akt: x === z.p.zustand, klein: [s ? 'hast du ' + s + '×' : '', w ? 'vorgemerkt ' + w + '×' : ''].filter(Boolean).join(' · ') || 'fehlt', fn: function(){ z.p.zustand = x; blattZeigen(); } }; })); }
 function pSprWahl(){ var l = z.p.set ? (istA(z.p.set) ? SPR_A : SPR_W) : ALLE_SPR;
   wahlListe('Sprache', '', l.map(function(s){ return { text: SPRACHE[s], akt: s === z.p.spr, fn: function(){ z.p.spr = s; blattZeigen(); } }; })); }
-function pMotivWahl(){ var box = $('wahlBox'); box.innerHTML = ''; wahlKopf(box, 'Motiv', 'Deutscher Pokémon-Name, leer = ohne Motiv');
-  var inp = document.createElement('input'); inp.value = z.p.motiv || ''; inp.placeholder = 'z. B. Glurak'; box.appendChild(inp);
-  var mot = {}; pDaten().produkte.forEach(function(x){ if (x.motiv) mot[x.motiv] = 1; });
-  Object.keys(mot).sort().forEach(function(m){ knopf(box, m, function(){ z.p.motiv = m; blattZeigen(); }, m === z.p.motiv ? 'akt' : ''); });
-  knopf(box, 'Übernehmen', function(){ z.p.motiv = motivNorm(inp.value); blattZeigen(); }, 'ja'); $('wahl').hidden = false; }
+// v41: Motiv-Auswahl nachvollziehbar – nur Motive, die es in diesem Set schon als Produkt gibt, gruppiert; Tippen filtert; eigener Name geht immer
+function pMotivWahl(){ var box = $('wahlBox'), p = z.p; box.innerHTML = '';
+  wahlKopf(box, 'Motiv', p.set ? 'Deutscher Pokémon-Name. Unten stehen nur Motive, die in ' + kurz(p.set) + ' schon als Produkt gespeichert sind.' : 'Deutscher Pokémon-Name. Erst ein Set wählen, dann erscheinen dessen gespeicherte Motive.');
+  var inp = document.createElement('input'); inp.value = p.motiv || ''; inp.placeholder = 'z. B. Glurak'; inp.autocomplete = 'off'; inp.setAttribute('autocorrect', 'off'); inp.setAttribute('autocapitalize', 'words'); inp.spellcheck = false; box.appendChild(inp);
+  knopf(box, 'Übernehmen', function(){ z.p.motiv = motivNorm(inp.value); blattZeigen(); }, 'ja');
+  var gleich = {}, andere = {};
+  pDaten().produkte.forEach(function(x){ var m = motivNorm(x.motiv); if (!m) return; var t = (x.typ === p.typ && x.sprache === p.spr) ? gleich : andere; (t[m] = t[m] || []).push(x.typ + ' ' + x.sprache); });
+  Object.keys(gleich).forEach(function(m){ delete andere[m]; });
+  var liste = document.createElement('div'); box.appendChild(liste);
+  var getippt = false;   // erst filtern, wenn der Nutzer tippt – sonst alle Motive zeigen
+  var zeigen = function(){ liste.innerHTML = ''; var q = getippt ? motivNorm(inp.value).toLowerCase() : '', n = 0;
+    var gruppe = function(obj, titel){ var ms = Object.keys(obj).sort(function(a, b){ return a.localeCompare(b, 'de'); }).filter(function(m){ return !q || m.toLowerCase().indexOf(q) >= 0; });
+      if (!ms.length) return; var h = document.createElement('p'); h.className = 'gruppe'; h.textContent = titel; liste.appendChild(h);
+      ms.forEach(function(m){ n++; knopf(liste, m, function(){ z.p.motiv = m; blattZeigen(); }, m === p.motiv ? 'akt' : '', false, obj === andere ? obj[m].join(', ') : ''); }); };
+    gruppe(gleich, 'Schon gespeichert: ' + p.typ + ', ' + p.spr);
+    gruppe(andere, 'Im Set bei anderen Typen/Sprachen');
+    if (!n) { var h = document.createElement('p'); h.className = 'gruppe'; h.textContent = q ? 'Kein gespeichertes Motiv passt – „Übernehmen“ legt „' + motivNorm(inp.value) + '“ neu an.' : 'In diesem Set ist noch kein Motiv gespeichert – Namen eintippen und „Übernehmen“.'; liste.appendChild(h); } };
+  inp.addEventListener('input', function(){ getippt = true; zeigen(); }); inp.addEventListener('focus', function(){ inp.select(); }); zeigen(); $('wahl').hidden = false; }
 function pSetWahl(){ setAuswahl(z.p.spr, function(kz){ z.p.set = kz; if (sprA(z.p.spr) !== istA(kz)) z.p.spr = istA(kz) ? 'JP' : 'DE';
   pLaden(kz).then(blattZeigen).catch(function(e){ meldung(e.message, true); }); blattZeigen(); }); }
 function pSpeichern(ziel){ var p = z.p; if (!p) return meldung('Erst ein Produkt fotografieren', true);
@@ -603,7 +617,12 @@ function produktErkennen(bild){ laeuft(true); blattAuf(); z.foto = bild;
     if (e.hinweis) meldung(e.hinweis, true);
     if (z.p.set) { verlaufMerken({ id: 'p|' + Date.now(), modus: 'produkt', p: Object.assign({}, z.p), foto: bild, titel: z.p.motiv || z.p.typ });
     }
-  }).catch(function(e){ meldung(e.message, true); z.p = null; }).then(function(){ laeuft(false); blattZeigen(); }); }
+  }).catch(function(e){
+    // v41: Erkennung gescheitert → trotzdem manuell erfassen (Foto bleibt, Set/Typ/Motiv selbst wählen)
+    if (/Zugang|Gerät|Berechtigung|Verbindung/.test(e.message)) { meldung(e.message, true); z.p = null; return; }
+    meldung('Nicht erkannt – bitte selbst wählen', true);
+    z.p = { set: '', typ: sp.get('ptyp') || 'Booster', motiv: '', spr: z.spr, zustand: 'leere Hülle', hinweis: 'Erkennung fehlgeschlagen: ' + String(e.message || '').slice(0, 120) };
+  }).then(function(){ laeuft(false); blattZeigen(); }); }
 $('ausloeser').addEventListener('click', ausloesen);
 $('kam').addEventListener('click', function(ev){ if (ev.target.closest('button') || ev.target.id === 'datei') return; if (strom) ausloesen(); });
 $('fotoKnopf').addEventListener('click', function(ev){ ev.stopPropagation(); $('datei').click(); });
