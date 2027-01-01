@@ -204,7 +204,7 @@ select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-rad
   <div class="wahl" id="wahl" hidden><div class="box" id="wahlBox"></div></div>
   <div class="vergleich" id="vergleich" hidden><figure><img id="vFoto" alt=""><figcaption>Dein Foto</figcaption></figure><figure><img id="vKat" alt=""><figcaption>Katalog</figcaption></figure></div>
   <div class="meldung" id="meldung"></div>
-  <div class="version">Seite v42</div>
+  <div class="version">Seite v43</div>
 </div>
 
 <script>
@@ -413,7 +413,7 @@ $('bGriff').addEventListener('click', blattZu);
 var scharf = null, scharfT = null;
 function scharfAus(){ clearTimeout(scharfT); if (scharf) scharf.classList.remove('scharf'); scharf = null; }
 function knopfDruck(btn){
-  if (btn.dataset.z === 'in Sammlung' && scharf !== btn) {
+  if ((btn.dataset.z === 'in Sammlung' || btn.dataset.z === 'loeschen') && scharf !== btn) {   // v43: auch „Vormerkung löschen“ doppelt bestätigen
     var alt = btn.textContent; scharfAus(); scharf = btn; btn.classList.add('scharf'); btn.textContent = 'Sicher? Nochmal tippen';
     scharfT = setTimeout(function(){ if (scharf === btn) { scharfAus(); btn.textContent = alt; } }, 3000); return;
   }
