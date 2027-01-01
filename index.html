@@ -204,7 +204,7 @@ select,input{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-rad
   <div class="wahl" id="wahl" hidden><div class="box" id="wahlBox"></div></div>
   <div class="vergleich" id="vergleich" hidden><figure><img id="vFoto" alt=""><figcaption>Dein Foto</figcaption></figure><figure><img id="vKat" alt=""><figcaption>Katalog</figcaption></figure></div>
   <div class="meldung" id="meldung"></div>
-  <div class="version">Seite v41</div>
+  <div class="version">Seite v42</div>
 </div>
 
 <script>
@@ -363,6 +363,9 @@ function blattBauen(){
     .map(function(x){ var t = x.s.split('|'); return t[3] + ' ' + t[2] + (x.status === 'vorgemerkt' ? ' (vorg.)' : '') + (x.anzahl > 1 ? ' ' + x.anzahl + '×' : ''); });
   var eigen = k.eigen ? !!k.eigen[a.spr] : !!bildVon(k, a.spr);
   $('bInfo').textContent = andere.length ? 'Außerdem: ' + andere.join(', ') : '';
+  // v42: falsch erfasst? „In Sammlung“ → zurück auf vorgemerkt (danach „Vormerkung löschen“) – zwei Schritte zur Sicherheit
+  if (nS && !pruefen) { var zl = document.createElement('a'); zl.href = '#'; zl.textContent = (andere.length ? ' · ' : '') + '↩ Zurück auf vorgemerkt';
+    zl.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); zurueckAufVorgemerkt(a, k); }); $('bInfo').appendChild(zl); }
   var url = bildVon(k, a.spr);
   bildZeigen(url);
   if (!eigen) { var bq = bildQuelle(k, url, a.spr), kannFoto = z.kartenFoto && !pruefen;
@@ -443,6 +446,21 @@ function vormerkungLoeschen(a, k){ var schl = a.set + '|' + k.nr + '|' + a.va + 
     if (c) c.exemplare = c.exemplare.map(function(x){ return x.s === schl && x.status === 'vorgemerkt' ? (rest > 0 ? Object.assign({}, x, { anzahl: rest }) : null) : x; }).filter(Boolean);
     meldung(d.text || 'Vormerkung gelöscht'); z.klein = true; if (rest <= 0) vListeAbhaken(schl, 'geloescht');
   }).catch(function(e){ meldung(e.message, true); }).then(function(){ laeuft(false); blattZeigen(); }); }
+function zurueckAufVorgemerkt(a, k){ var schl = a.set + '|' + k.nr + '|' + a.va + '|' + a.spr;
+  frage('Zurück auf vorgemerkt?', '1× ' + (nameVon(k, a.spr) || '') + ' (' + kurz(a.set) + ' ' + k.nr + ', ' + a.spr + ', ' + a.va + ') aus der Sammlung nehmen und als vorgemerkt führen. Danach kannst du die Vormerkung löschen.', 'Zurück auf vorgemerkt').then(function(ok){ if (!ok) return;
+    laeuft(true); blattZeigen();
+    return api('besitz', { liste: 'loeschen', art: 'zurueck', set: a.set, nummer: k.nr, variante: a.va, sprache: a.spr }).then(function(d){
+      var zr = d.zurueck, c = z.cache[a.set];
+      if (zr && c) {   // Besitz in der Seite nachziehen: in Sammlung −1, vorgemerkt +1
+        var hatV = false;
+        c.exemplare = c.exemplare.map(function(x){ if (x.s !== schl) return x;
+          if (x.status === 'in Sammlung') { var n = (x.anzahl || 1) - 1; return n > 0 ? Object.assign({}, x, { anzahl: n }) : null; }
+          if (x.status === 'vorgemerkt') { hatV = true; return Object.assign({}, x, { anzahl: (x.anzahl || 1) + 1 }); }
+          return x; }).filter(Boolean);
+        if (!hatV) c.exemplare.push({ s: schl, status: 'vorgemerkt', anzahl: 1, lagerort: '', seite: '' });
+      }
+      meldung(d.text || 'Zurück auf vorgemerkt');
+    }); }).catch(function(e){ meldung(e.message, true); }).then(function(){ laeuft(false); blattZeigen(); }); }
 $('aHaupt').addEventListener('click', function(){ knopfDruck(this); });
 $('aNeben').addEventListener('click', function(){ knopfDruck(this); });
 
